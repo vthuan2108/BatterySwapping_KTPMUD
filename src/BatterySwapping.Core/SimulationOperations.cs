@@ -63,6 +63,8 @@ public sealed class SimulationOperations(SqlStore store)
                 {
                     int total = Convert.ToInt32(stateRow["TotalIncidents"]);
                     db.Exec("UPDATE dbo.BssBatteryThermalState SET IncidentCount=0,RequiresAdmin=0,LastClearedAt=SYSDATETIMEOFFSET() WHERE BatteryId=@b", ("@b", bat));
+                    if (db.Scalar("SELECT COL_LENGTH('dbo.BssBatteryThermalState','PermanentLock')") != null)
+                        db.Exec("UPDATE dbo.BssBatteryThermalState SET PermanentLock=0,EmergencyShutdown=0 WHERE BatteryId=@b", ("@b", bat));
                     if (db.Scalar("SELECT OBJECT_ID('dbo.BssBatteryThermalEvents')") != null)
                         db.Exec("INSERT dbo.BssBatteryThermalEvents(BatteryId,StationId,SlotNumber,EventType,StreakCount,TotalCount,RequiresAdmin,OccurredAt) VALUES(@b,@s,0,'SimulationReset',0,@t,0,SYSDATETIMEOFFSET())", ("@b", bat), ("@s", station), ("@t", total));
                 }

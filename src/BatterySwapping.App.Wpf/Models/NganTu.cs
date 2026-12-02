@@ -29,21 +29,44 @@ namespace BatterySwapping.App.Models
 
         public bool KhoaNhietTamThoi { get; private set; }
         public bool KhoaLoiNhiet { get; private set; }
+        public bool PermanentThermalLock { get; private set; }
+        public bool EmergencyThermalCutoff { get; private set; }
+        public DateTimeOffset? StableUnder35Since { get; private set; }
         public int TotalThermalIncidents { get; private set; }
-        public bool HasChronicOverheatHistory => CoPin && TotalThermalIncidents >= 3;
-        public string ChronicOverheatWarningText => HasChronicOverheatHistory
-            ? $"⚠️ Tiền sử quá nhiệt {TotalThermalIncidents} lần — khuyến nghị kiểm định/thay pin (REPLACE_BATTERY)"
-            : string.Empty;
+        private bool _emergencyFromState;
+        private bool _emergencyFromCooldown;
+
+        public bool HasChronicOverheatHistory =>
+            CoPin && (TotalThermalIncidents >= 3 || PermanentThermalLock || EmergencyThermalCutoff);
+
+        public string ChronicOverheatWarningText =>
+            PermanentThermalLock
+                ? $"⛔ KHÓA VĨNH VIỄN / THU HỒI ({TotalThermalIncidents} lần quá nhiệt) — Bắt buộc thay pin thu hồi (REPLACE_BATTERY)"
+                : EmergencyThermalCutoff
+                    ? "🚨 KHẨN CẤP / ĐÃ NGẮT TRẠM — Đang ngắt khẩn cấp do quá nhiệt nguy hiểm"
+                    : TotalThermalIncidents >= 3 && CoPin
+                        ? $"⚠️ Tiền sử quá nhiệt {TotalThermalIncidents} lần — khuyến nghị kiểm định/thay pin (REPLACE_BATTERY)"
+                        : string.Empty;
 
         public void ApplyThermalState(BatterySwapping.Contracts.BatteryThermalState? state)
         {
             TotalThermalIncidents = state?.TotalIncidents ?? 0;
+            PermanentThermalLock = state?.PermanentLock ?? false;
+            _emergencyFromState = state?.EmergencyShutdown ?? false;
+            EmergencyThermalCutoff = _emergencyFromState || _emergencyFromCooldown;
+            if (PermanentThermalLock || EmergencyThermalCutoff)
+                KhoaLoiNhiet = true;
         }
         public void ApplyCooldown(BatterySwapping.Contracts.SlotCooldown? cooldown)
         {
-            bool active=cooldown?.ClearedAt==null && cooldown!=null;
-            KhoaLoiNhiet=active&&(cooldown!.RequiresAdmin||cooldown.IncidentCount>=3);
-            KhoaNhietTamThoi=active&&!KhoaLoiNhiet;
+            bool active = cooldown?.ClearedAt == null && cooldown != null;
+            _emergencyFromCooldown = active && cooldown!.EmergencyCutoff;
+            EmergencyThermalCutoff = _emergencyFromState || _emergencyFromCooldown;
+            StableUnder35Since = active ? cooldown!.StableUnder35Since : null;
+            KhoaLoiNhiet = (active && (cooldown!.RequiresAdmin || cooldown.IncidentCount >= 3 || cooldown.EmergencyCutoff))
+                          || PermanentThermalLock
+                          || EmergencyThermalCutoff;
+            KhoaNhietTamThoi = active && !KhoaLoiNhiet;
         }
 
         // Bảng màu Brush tĩnh chuẩn hóa cho giao diện WPF (Freeze để an toàn đa luồng)
@@ -74,35 +97,40 @@ namespace BatterySwapping.App.Models
             if (BrushDoorClosed.CanFreeze) BrushDoorClosed.Freeze();
         }
 
+        private bool IsThermalDanger => PermanentThermalLock || EmergencyThermalCutoff || KhoaLoiNhiet;
+
         // Trạng thái hiển thị giao diện phần cứng tủ pin thực tế
-        public SolidColorBrush MauTrangThai => KhoaLoiNhiet ? BrushRed
-            : KhoaNhietTamThoi || KhoaBaoTri || NhietDo >= 55.0m ? BrushAmber
+        public SolidColorBrush MauTrangThai => IsThermalDanger ? BrushRed
+            : KhoaNhietTamThoi || KhoaBaoTri || NhietDo >= 45.0m ? BrushAmber
             : CuaDangMo ? BrushCyan
             : string.IsNullOrEmpty(MaPinHienTai) ? BrushGray
             : SoC >= 90.0m ? BrushGreen
             : BrushAmber;
 
-        public string MoTaTrangThai => KhoaLoiNhiet ? "LỖI NHIỆT / CHỜ ADMIN"
+        public string MoTaTrangThai => PermanentThermalLock ? "KHÓA VĨNH VIỄN / THU HỒI"
+            : EmergencyThermalCutoff ? "KHẨN CẤP / ĐÃ NGẮT TRẠM"
+            : KhoaLoiNhiet ? "LỖI NHIỆT / CHỜ ADMIN"
             : KhoaNhietTamThoi ? "LÀM MÁT / KHÓA TẠM"
             : KhoaBaoTri ? "KHÓA BẢO TRÌ"
             : NhietDo >= 55.0m ? "NHIỆT CAO / CÁCH LY"
+            : NhietDo >= 45.0m ? "CẢNH BÁO NHIỆT / NGẮT SẠC 0A"
             : CuaDangMo ? "CỬA ĐANG MỞ"
             : string.IsNullOrEmpty(MaPinHienTai) ? "NGĂN TRỐNG"
             : SoC >= 90.0m ? $"ĐÃ ĐẦY ({SoC:N0}%)"
             : $"ĐANG SẠC ({SoC:N0}%)";
 
-        public SolidColorBrush MauNhietDo => NhietDo >= 55.0m ? BrushRed : (NhietDo >= 50.0m ? BrushAmber : BrushGreen);
+        public SolidColorBrush MauNhietDo => NhietDo >= 55.0m ? BrushRed : (NhietDo >= 45.0m ? BrushAmber : BrushGreen);
 
         public string TenHocTu => $"HỘC #{SoThuTu:D2}";
         public string TrangThaiCuaText => CuaDangMo ? "🔓 CỬA MỞ" : "🔒 ĐÓNG";
         public SolidColorBrush MauTrangThaiCua => CuaDangMo ? BrushCyan : BrushDoorClosed;
         public bool CoPin => !string.IsNullOrEmpty(MaPinHienTai);
         public string MoTaPin => string.IsNullOrEmpty(MaPinHienTai) ? "[KHOANG TRỐNG]" : $"{MaPinHienTai} ({SoC:N0}%)";
-        public SolidColorBrush MauVienHoc => KhoaLoiNhiet ? BrushRed : KhoaNhietTamThoi || KhoaBaoTri || NhietDo >= 55m ? BrushAmber : CuaDangMo ? BrushCyan : SoC >= 90m && CoPin ? BrushGreen : BrushBorderDark;
-        public SolidColorBrush NenKhoangTu => KhoaLoiNhiet ? BrushBgDanger : KhoaNhietTamThoi || KhoaBaoTri || NhietDo >= 55m ? BrushBgCooling : CuaDangMo ? BrushBgOpen : BrushBgDark;
+        public SolidColorBrush MauVienHoc => IsThermalDanger ? BrushRed : KhoaNhietTamThoi || KhoaBaoTri || NhietDo >= 45m ? BrushAmber : CuaDangMo ? BrushCyan : SoC >= 90m && CoPin ? BrushGreen : BrushBorderDark;
+        public SolidColorBrush NenKhoangTu => IsThermalDanger ? BrushBgDanger : KhoaNhietTamThoi || KhoaBaoTri || NhietDo >= 45m ? BrushBgCooling : CuaDangMo ? BrushBgOpen : BrushBgDark;
 
-        public string NutBaoTriText => KhoaLoiNhiet ? "⚠️ Reset Quá Nhiệt" : KhoaBaoTri ? "🔓 Mở Khóa" : "🔒 Khóa Bảo Trì";
-        public SolidColorBrush MauNutBaoTri => KhoaLoiNhiet ? BrushRed : KhoaBaoTri ? BrushGreen : BrushRed;
-        public SolidColorBrush NenNutBaoTri => KhoaLoiNhiet ? BrushBgDanger : KhoaBaoTri ? BrushBgOpen : BrushBgDark;
+        public string NutBaoTriText => PermanentThermalLock ? "🔄 Thu Hồi Pin" : IsThermalDanger ? "⚠️ Reset Quá Nhiệt" : KhoaBaoTri ? "🔓 Mở Khóa" : "🔒 Khóa Bảo Trì";
+        public SolidColorBrush MauNutBaoTri => IsThermalDanger ? BrushRed : KhoaBaoTri ? BrushGreen : BrushRed;
+        public SolidColorBrush NenNutBaoTri => IsThermalDanger ? BrushBgDanger : KhoaBaoTri ? BrushBgOpen : BrushBgDark;
     }
 }

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>BSS — Mô phỏng 3D Mạng Lưới 2 Trạm Đổi Pin</title>
-  <link rel="stylesheet" href="css/integrated.css?v=20261125_kiosk_qr_rfid">
+  <link rel="stylesheet" href="css/integrated.css?v=20261202_thermal_v2">
   <link rel="icon" href="data:,">
 </head>
 <body>
@@ -467,6 +467,7 @@
           <div class="tools-grid">
             <button id="overheat" class="btn-danger">⚠️ Lỗi quá nhiệt 65°C</button>
             <button id="cool" class="btn-success">❄️ Bật làm mát</button>
+            <button id="runaway" class="btn-danger" style="grid-column:1 / -1;background:rgba(153,27,27,0.38);border-color:rgba(239,68,68,0.75);color:#fecaca">🔥 Thoát nhiệt &amp; Khói</button>
           </div>
           <button id="physical-action" class="btn-swap-physical" hidden style="margin-top:6px"></button>
           <button id="replacement-action" class="btn-swap-physical" hidden style="margin-top:6px"></button>
@@ -500,16 +501,16 @@
     </aside>
   </main>
 
-  <script src="js/three.min.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/OrbitControls.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/tween.umd.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/mqtt.min.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/cabinetModel.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/particleSystem.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/bmsModel.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/mqttSync.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/sceneView.js?v=20261125_kiosk_qr_rfid"></script>
-  <script src="js/simulatorController.js?v=20261125_kiosk_qr_rfid"></script>
+  <script src="js/three.min.js?v=20261202_thermal_v2"></script>
+  <script src="js/OrbitControls.js?v=20261202_thermal_v2"></script>
+  <script src="js/tween.umd.js?v=20261202_thermal_v2"></script>
+  <script src="js/mqtt.min.js?v=20261202_thermal_v2"></script>
+  <script src="js/cabinetModel.js?v=20261202_thermal_v2"></script>
+  <script src="js/particleSystem.js?v=20261202_thermal_v2"></script>
+  <script src="js/bmsModel.js?v=20261202_thermal_v2"></script>
+  <script src="js/mqttSync.js?v=20261202_thermal_v2"></script>
+  <script src="js/sceneView.js?v=20261202_thermal_v2"></script>
+  <script src="js/simulatorController.js?v=20261202_thermal_v2"></script>
   <script>
     window.addEventListener('DOMContentLoaded', () => SimulatorController.init());
   </script>

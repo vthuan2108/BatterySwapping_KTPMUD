@@ -180,8 +180,9 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
             ObserveCooldown(db,m.StationId,t);
             // Device measurements never silently reassign inventory ownership.
             if(t.BatteryId!=null)
-                db.Exec("UPDATE p SET SoC=@soc,SoH=@soh,NhietDo=@temp,DienAp=@v,DongDien=CASE WHEN n.KhoaBaoTri=1 OR @temp>=55 THEN 0 ELSE @i END,NgayCapNhatCuoi=GETDATE() FROM dbo.Pin p JOIN dbo.NganTu n ON n.MaPinHienTai=p.MaPin WHERE n.MaTram=@s AND n.SoThuTu=@n AND p.MaPin=@b",("@soc",t.Soc),("@soh",t.Soh),("@temp",t.Temperature),("@v",t.Voltage),("@i",t.Current),("@s",m.StationId),("@n",t.SlotNumber),("@b",t.BatteryId));
+                db.Exec("UPDATE p SET SoC=@soc,SoH=@soh,NhietDo=@temp,DienAp=@v,DongDien=CASE WHEN n.KhoaBaoTri=1 OR @temp>=45 THEN 0 ELSE @i END,NgayCapNhatCuoi=GETDATE() FROM dbo.Pin p JOIN dbo.NganTu n ON n.MaPinHienTai=p.MaPin WHERE n.MaTram=@s AND n.SoThuTu=@n AND p.MaPin=@b",("@soc",t.Soc),("@soh",t.Soh),("@temp",t.Temperature),("@v",t.Voltage),("@i",t.Current),("@s",m.StationId),("@n",t.SlotNumber),("@b",t.BatteryId));
         }
+        HandleStationEmergency(db,m);
         return true;
         });
         if(!accepted)return;
@@ -251,13 +252,18 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
             db.Exec("UPDATE dbo.BssMaintenance SET Status='Failed',Result=@note WHERE CommandId=@id",("@note",c.Note),("@id",c.CommandId));
             if(c.SessionId!=null){var session=db.Payload<SwapSession>("BssSessions",c.SessionId);if(session!=null && Active(session)){session.State="NeedsAssistance";session.Note=c.Note;Save(db,session);}}return;}
         var t=m.Slots.SingleOrDefault(t=>t.SlotNumber==c.SlotNumber);
-        if(c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY" or "RETURN_OLD_BATTERY" or "REPLACE_BATTERY" or "UNLOCK_MAINTENANCE")Require(!CoolingLocked(db,c.StationId,c.SlotNumber),"Ngăn chưa kết thúc cách ly làm mát.");
+        if(c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY" or "RETURN_OLD_BATTERY" or "UNLOCK_MAINTENANCE")Require(!CoolingLocked(db,c.StationId,c.SlotNumber),"Ngăn chưa kết thúc cách ly làm mát.");
+        if(c.Command=="REPLACE_BATTERY" && CoolingLocked(db,c.StationId,c.SlotNumber))
+        {
+            Require(HasActivePermanentLockAtSlot(db,c.StationId,c.SlotNumber),"Ngăn chưa kết thúc cách ly làm mát.");
+            ValidateThermalRecovery(db,c);
+        }
         if(c.Command=="RESTORE_STATION")Require(!CoolingLocked(db,c.StationId),"Trạm còn ngăn khóa làm mát.");
         if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM")ValidateThermalRecovery(db,c);
         if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM" or "REPLACE_BATTERY")
         {
             Require((string?)db.Scalar("SELECT TrangThaiHoatDong FROM dbo.TramPin WHERE MaTram=@s",("@s",c.StationId))=="HoatDong" || c.PreserveStationLock,"Trạm đã bị ngắt; không được mở khóa bằng phản hồi phục hồi nhiệt cũ.");
-            Require(t!=null && t.Temperature<35 && !t.IsDoorOpen && t.IsLocked==c.PreserveStationLock,"Chưa có telemetry an toàn để mở khóa.");
+            Require(t!=null && t.Temperature<35 && !t.IsDoorOpen && !t.IsOverheated && !t.IsSmokeDetected && !t.IsThermalRunaway && t.IsLocked==c.PreserveStationLock,"Chưa có telemetry an toàn để mở khóa.");
             if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM")
                 Require((string?)db.Scalar("SELECT MaPinHienTai FROM dbo.NganTu WHERE MaTram=@s AND SoThuTu=@n",("@s",c.StationId),("@n",c.SlotNumber))==t!.BatteryId,"Pin tại ngăn đã thay đổi.");
             if(c.Command=="REPLACE_BATTERY")
@@ -272,7 +278,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         else if(c.Command is "CUT_OFF" or "RESTORE_STATION")
         {
             int count=Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.NganTu WHERE MaTram=@s",("@s",c.StationId)));
-            Require(m.Slots.Length==count && m.Slots.All(t=>!t.IsDoorOpen && (c.Command=="CUT_OFF" ? t.Current==0 && t.IsLocked : t.Temperature<35)),"Chưa xác nhận an toàn toàn trạm.");
+            Require(m.Slots.Length==count && m.Slots.All(t=>!t.IsDoorOpen && (c.Command=="CUT_OFF" ? t.Current==0 && t.IsLocked : t.Temperature<35 && !t.IsOverheated && !t.IsSmokeDetected && !t.IsThermalRunaway)),"Chưa xác nhận an toàn toàn trạm.");
             Require(c.Command!="RESTORE_STATION" || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssMaintenance m JOIN dbo.BssMaintenanceLocks l ON l.MaintenanceId=m.Id WHERE m.StationId=@s",("@s",c.StationId)))==0,"Trạm còn phiếu bảo trì.");
             Require(c.Command!="RESTORE_STATION" || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.CanhBaoIoT WHERE MaTram=@s AND DaXuLy=0",("@s",c.StationId)))==0,"Trạm còn cảnh báo chưa đóng.");
             bool stop=c.Command=="CUT_OFF";
@@ -292,7 +298,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         }
         else if(c.Command=="RETURN_OLD_BATTERY") Require(t!=null && t.BatteryId==c.BatteryId && t.IsDoorOpen && !t.IsLocked && t.Temperature<=45,"Pin cũ chưa an toàn để trả.");
         else if(c.Command=="EJECT_BATTERY") Require(t!=null && t.BatteryId==c.BatteryId && t.IsDoorOpen && !t.IsLocked && t.Temperature<=45 && t.Soc>=90 && t.Soh>=80,"Pin không thể cấp.");
-        if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM")ClearThermalCooldown(db,c);
+        if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM" or "REPLACE_BATTERY")ClearThermalCooldown(db,c);
         c.Status="Completed";Save(db,c);
         CompleteMaintenance(db,c);
         if(c.Command=="CLOSE_SLOT" && c.SessionId!=null)
@@ -322,7 +328,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
             if(s==null || (!Active(s) && c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY")) { c.Status="Cancelled";Save(db,c);return null; }
         }
         if(c.Command=="RESTORE_STATION" && (CoolingLocked(db,c.StationId) || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.CanhBaoIoT WHERE MaTram=@s AND DaXuLy=0",("@s",c.StationId)))>0 || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssMaintenance m JOIN dbo.BssMaintenanceLocks l ON l.MaintenanceId=m.Id WHERE m.StationId=@s",("@s",c.StationId)))>0)){c.Status="Failed";c.Note="Trạm chưa hoàn tất xử lý cảnh báo/bảo trì.";Save(db,c);return null;}
-        if(c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY" or "RETURN_OLD_BATTERY" or "REPLACE_BATTERY" or "UNLOCK_MAINTENANCE" && CoolingLocked(db,c.StationId,c.SlotNumber)){
+        if(c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY" or "RETURN_OLD_BATTERY" or "REPLACE_BATTERY" or "UNLOCK_MAINTENANCE" && CoolingBlocksCommand(db,c.StationId,c.SlotNumber,c.Command)){
             c.Status="Failed";c.Note="Ngăn đang khóa làm mát.";Save(db,c);
             db.Exec("UPDATE dbo.BssMaintenance SET Status='Cancelled',Result=@note WHERE CommandId=@id; DELETE l FROM dbo.BssMaintenanceLocks l JOIN dbo.BssMaintenance m ON m.Id=l.MaintenanceId WHERE m.CommandId=@id",("@note",c.Note),("@id",c.CommandId));
             if(c.SessionId!=null){var interrupted=db.Payload<SwapSession>("BssSessions",c.SessionId);if(interrupted!=null&&Active(interrupted)){interrupted.State="NeedsAssistance";interrupted.Note=c.Note;Save(db,interrupted);}}

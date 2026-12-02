@@ -7,10 +7,10 @@ class TestDate extends RealDate {constructor(...args){super(...(args.length?args
 global.Date=TestDate;
 const Bms = require('../../src/BatterySwapping.Web3D/js/bmsModel.js');
 const sent=[];
-const leds=[],alarms=[];
+const leds=[],alarms=[],smokeStarts=[],smokeStops=[];
 function element(){return {dataset:{},style:{},classList:{toggle(){}},replaceChildren(...children){this.children=children;},setAttribute(){}};}
 const elements={};const storage=new Map();
-const context={Date:TestDate,URLSearchParams,location:{search:''},localStorage:{getItem(k){return storage.get(k)||null;},setItem(k,v){storage.set(k,v);},removeItem(k){storage.delete(k);}},sessionStorage:{getItem(){return null;},removeItem(){}},document:{getElementById(id){return elements[id]??=element();},createElement:element},MqttSync:{connected(){return true;},publish(...args){sent.push(args);}},BmsModel:Bms,CabinetModel:{setBatteryPresence(){},setBatteryEjected(){},setSlotLedColor(...args){leds.push(args);},updateBatteryDisplay(){},setAlarmLight(...args){alarms.push(args);},getStation(){return null;}},ParticleSystem:{isOverheating(){return false;},stopOverheat(){}}};
+const context={Date:TestDate,URLSearchParams,location:{search:''},localStorage:{getItem(k){return storage.get(k)||null;},setItem(k,v){storage.set(k,v);},removeItem(k){storage.delete(k);}},sessionStorage:{getItem(){return null;},removeItem(){}},document:{getElementById(id){return elements[id]??=element();},createElement:element},MqttSync:{connected(){return true;},publish(...args){sent.push(args);}},BmsModel:Bms,CabinetModel:{setBatteryPresence(){},setBatteryEjected(){},setSlotLedColor(...args){leds.push(args);},updateBatteryDisplay(){},setAlarmLight(...args){alarms.push(args);},getStation(){return {slots:[{slotId:1,smokeAnchor:{x:0,y:0,z:0}}]};}},ParticleSystem:{isOverheating(){return false;},startOverheat(...args){smokeStarts.push(args);},stopOverheat(...args){smokeStops.push(args);}}};
 vm.createContext(context);
 let source=fs.readFileSync('src/BatterySwapping.Web3D/js/simulatorController.js','utf8');
 source=source.replace('let backend = false;','let backend = true;');
@@ -44,8 +44,11 @@ now=until+1;slot.temperature=40;updateSafety(st);
 assert.equal(slot.isLocked,true,'five minutes without safe temperature does not unlock');
 assert.equal(st.commands.reset.waitingForCooling,true,'hot pin still awaits cooling after deadline');
 slot.temperature=30;updateSafety(st);
-assert.equal(st.commands.reset.waitingForCooling,false,'technician reset completes after real deadline and safe temperature');
-assert.equal(slot.isLocked,false,'safe confirmed pin unlocks after five minutes');
+assert.equal(slot.isLocked,true,'<10s at 30C is NOT ready yet');
+assert.equal(st.commands.reset.waitingForCooling,true,'reset still awaits 10s continuous <35C');
+now+=10000;updateSafety(st);
+assert.equal(st.commands.reset.waitingForCooling,false,'technician reset completes after real deadline and 10s safe temperature');
+assert.equal(slot.isLocked,false,'safe confirmed pin unlocks after five minutes and 10s <35C');
 handleCommand({stationId:st.id,commandId:'replace',command:'REPLACE_BATTERY',slotNumber:1,batteryId:'NEW'});
 assert.equal(slot.batteryId,'OLD','replacement waits for physical simulation');
 elements['replacement-action'].onclick();
@@ -76,6 +79,8 @@ for(let incident=1;incident<=3;incident++){
   st.slots=[thermal];st.commands={};Bms.protect(thermal);
   now=thermal.cooldownUntil+1;thermal.temperature=30;updateSafety(st);
   assert.equal(thermal.isLocked,true,'elapsed cooldown alone cannot unlock a device');
+  now+=10000;updateSafety(st);
+  assert.equal(thermal.isLocked,true,'10s <35C without backend command still remains locked');
   if(incident<3){
     handleCommand({stationId:st.id,commandId:'auto'+incident,command:'AUTO_RESET_ALARM',slotNumber:1,batteryId:'THERMAL',preserveStationLock:incident===2});
     updateSafety(st);
@@ -106,6 +111,8 @@ handleCommand({stationId:st.id,commandId:'stale-flag-auto',command:'AUTO_RESET_A
 updateSafety(st);assert.equal(tint.isLocked,true,'third episode cannot auto reset with a stale requiresAdmin flag');
 tint.requiresAdmin=true;
 handleCommand({stationId:st.id,commandId:'tint-admin',command:'RESET_ALARM',slotNumber:1,batteryId:'TINT'});updateSafety(st);
+assert.equal(tint.isLocked,true,'<10s continuous <35C is still locked for admin reset');
+now+=10000;updateSafety(st);
 render();visuals(st.id,tint);
 assert.equal(tint.incidentCount,0,'confirmed admin clearance resets the consecutive incident counter');
 assert.equal(Bms.hardFault(tint),false,'confirmed admin clearance removes hard fault');
@@ -118,17 +125,111 @@ st.slots=[early];st.commands={};Bms.protect(early);
 handleCommand({stationId:st.id,commandId:'earlyauto',command:'AUTO_RESET_ALARM',slotNumber:1,batteryId:'EARLY'});
 early.temperature=30;updateSafety(st);assert.equal(early.isLocked,true,'auto command cannot skip five real minutes');
 now=early.cooldownUntil+1;early.temperature=40;updateSafety(st);assert.equal(early.isLocked,true,'auto command cannot skip safe temperature');
-early.temperature=30;updateSafety(st);assert.equal(early.isLocked,false);
+early.temperature=30;updateSafety(st);assert.equal(early.isLocked,true,'<10s at 30C is NOT ready yet');
+now+=10000;updateSafety(st);assert.equal(early.isLocked,false);
 
 const lateCutoff={id:1,batteryId:'LATE',hasBattery:true,soc:30,soh:90,temperature:65,voltage:72,current:0};
 st.slots=[lateCutoff];st.commands={};Bms.protect(lateCutoff);
 handleCommand({stationId:st.id,commandId:'queued-auto',command:'AUTO_RESET_ALARM',slotNumber:1,batteryId:'LATE',preserveStationLock:false});
 handleCommand({stationId:st.id,commandId:'late-cutoff',command:'CUT_OFF'});
 now=lateCutoff.cooldownUntil+1;lateCutoff.temperature=30;updateSafety(st);
+now+=10000;updateSafety(st);
 assert.equal(lateCutoff.isOverheated,false,'safe reset clears the thermal latch');
 assert.equal(lateCutoff.isLocked,true,'a newer emergency cutoff survives an older reset');
 tick(1);assert.equal(lateCutoff.current,0,'emergency cutoff keeps charging off');
 st.cutOffLatched=false;
+
+// Plan 2 explicit assertions in controller
+// 1. Sliding 5m extension on re-overheat (>= 55C extends cooldownUntil to lastHotAt + 5m)
+const slideSlot={id:1,batteryId:'SLIDE',hasBattery:true,soc:40,soh:90,temperature:60,voltage:72,current:0};
+st.slots=[slideSlot];st.commands={};Bms.protect(slideSlot);
+const initialUntil=slideSlot.cooldownUntil;
+now+=60000;slideSlot.temperature=30;updateSafety(st);
+assert.equal(slideSlot.cooldownUntil,initialUntil,'cooling at 30C keeps original deadline');
+now+=60000;slideSlot.temperature=57;updateSafety(st);
+assert.equal(slideSlot.lastHotAt,now,'re-heating >=55C updates lastHotAt');
+assert.equal(slideSlot.cooldownUntil,now+Bms.minimumLockMs,'re-heating >=55C extends cooldownUntil to lastHotAt + 5m');
+assert.equal(slideSlot.stableUnder35Since,null,'re-heating resets <35C stability');
+
+// 2. Preventive 45-54.9C halts charging to 0A until < 40C
+const prevSlot={id:1,batteryId:'PREV',hasBattery:true,soc:50,soh:90,temperature:48,voltage:72,current:15};
+st.slots=[prevSlot];st.commands={};st.selectedSlot=1;
+tick(0);
+assert.equal(prevSlot.current,0,'45-54.9C halts charging to 0A');
+assert.equal(prevSlot.thermalPreventiveHold,true);
+assert.equal(prevSlot.isCooling,true);
+assert.equal(Bms.locked(prevSlot),false,'45-54.9C is preventive hold, not 5m lock');
+prevSlot.temperature=42;tick(0);
+assert.equal(prevSlot.current,0,'42C hysteresis keeps charging at 0A');
+prevSlot.temperature=38;tick(0);
+assert(prevSlot.current>0,'<40C releases preventive hold and resumes charging');
+
+// 3. Thermal Runaway self-heats even at 0A, emits smoke, turns LED red, cannot be silenced by cool button
+const runSlot={id:1,batteryId:'RUN',hasBattery:true,soc:50,soh:90,temperature:32,voltage:72,current:0};
+st.slots=[runSlot];st.commands={};st.selectedSlot=1;
+runSlot.isThermalRunaway=true;runSlot.isSmokeDetected=true;runSlot.requiresAdmin=true;runSlot.temperature=62;
+Bms.protect(runSlot);
+const sentBefore=sent.length;
+tick(10);
+assert.equal(runSlot.current,0,'runaway forces 0A');
+assert(runSlot.temperature>69,'isThermalRunaway self-heats even at 0A');
+assert.equal(leds.at(-1)[2],0xef4444,'runaway turns 3D LED RED');
+assert(smokeStarts.length>0,'runaway starts 3D smoke particles');
+assert(sent.length>sentBefore);
+// Smoke stays active even if temp is artificially <55 while isSmokeDetected=true
+const smokeBefore=smokeStarts.length;
+runSlot.temperature=40;visuals(st.id,runSlot);
+assert(smokeStarts.length>smokeBefore,'isSmokeDetected keeps smoke active');
+
+// 4. PermanentLock synced from backend snapshot blocks RESET_ALARM and allows REPLACE_BATTERY after cooldown+10s
+const permSlot={id:1,batteryId:'PERM',hasBattery:true,soc:50,soh:90,temperature:60,voltage:72,current:0};
+st.slots=[permSlot];st.commands={};
+st.snapshot={status:{online:true},sessions:[],batteries:[{maPin:'NEW2',soC:95,soH:92,nhietDo:28,dienAp:74}],thermalStates:[{batteryId:'PERM',incidentCount:7,totalIncidents:7,requiresAdmin:true,permanentLock:true,emergencyShutdown:false}]};
+syncCooldowns(st,[]);
+assert.equal(permSlot.permanentLock,true);
+assert.equal(Bms.hardFault(permSlot),true);
+now=permSlot.cooldownUntil+1;permSlot.temperature=30;updateSafety(st);now+=10000;updateSafety(st);
+handleCommand({stationId:st.id,commandId:'perm-reset',command:'RESET_ALARM',slotNumber:1,batteryId:'PERM'});
+assert(sent.some(x=>x[3]?.commandId==='perm-reset'&&!x[3].success),'PermanentLock blocks RESET_ALARM');
+handleCommand({stationId:st.id,commandId:'perm-replace',command:'REPLACE_BATTERY',slotNumber:1,batteryId:'NEW2'});
+elements['replacement-action'].onclick();
+assert.equal(permSlot.batteryId,'NEW2','PermanentLock allows REPLACE_BATTERY after 5m + 10s <35C');
+assert.equal(permSlot.permanentLock,false);
+
+// 5. Metrics display row "Khóa an toàn" + MqttSync SlotTelemetry fields
+function getSafetyMetricText(slot){
+  st.slots=[slot];st.selectedSlot=slot.id;render();
+  const children=elements['metrics'].children||[];
+  const idx=children.findIndex(el=>el.textContent==='Khóa an toàn (thời gian thực)');
+  assert(idx>=0 && children[idx+1],'Khóa an toàn row rendered');
+  return children[idx+1].textContent;
+}
+assert.match(getSafetyMetricText({id:1,batteryId:'M1',hasBattery:true,soc:50,soh:90,temperature:48,voltage:72,current:0,thermalPreventiveHold:true}),/<40°C/);
+assert.match(getSafetyMetricText({id:1,batteryId:'M2',hasBattery:true,soc:50,soh:90,temperature:30,voltage:72,current:0,isOverheated:true,isLocked:true,cooldownUntil:now+120000,stableUnder35Since:now-4000}),/4s\/10s/);
+assert.match(getSafetyMetricText({id:1,batteryId:'M3',hasBattery:true,soc:50,soh:90,temperature:65,voltage:72,current:0,isThermalRunaway:true,isSmokeDetected:true}),/CUT_OFF/);
+assert.match(getSafetyMetricText({id:1,batteryId:'M4',hasBattery:true,soc:50,soh:90,temperature:30,voltage:72,current:0,permanentLock:true,stableUnder35Since:now-10000}),/KHÓA VĨNH VIỄN/);
+
+// Verify mqttSync.js emits isSmokeDetected & isThermalRunaway and clears isOverheated when cooled <55C
+const mqttPublished=[];
+const mqttCtx={Date,AbortSignal,crypto:{randomUUID:()=>'m1'},localStorage:{getItem:()=>null,setItem(){}},sessionStorage:{getItem:()=>null,setItem(){}},console,
+  fetch:async()=>({ok:true,json:async()=>({brokerUrl:'ws://t',leaseId:'l1'})}),
+  mqtt:{connect:()=>({connected:true,on(){},publish:(_t,b)=>mqttPublished.push(JSON.parse(b))})}};
+vm.createContext(mqttCtx);
+vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/mqttSync.js','utf8')+'\nglobalThis.sync=MqttSync;',mqttCtx);
+(async()=>{
+  await mqttCtx.sync.connect(['TRAM-BK01'],()=>{},()=>{});
+  mqttCtx.sync.publish('TRAM-BK01','telemetry',[
+    {id:1,batteryId:'P1',soc:50,soh:90,temperature:65,voltage:72,current:0,isCharging:false,isDoorOpen:false,isLocked:true,isOverheated:true,isSmokeDetected:true,isThermalRunaway:true},
+    {id:2,batteryId:'P2',soc:50,soh:90,temperature:30,voltage:72,current:0,isCharging:false,isDoorOpen:false,isLocked:true,isOverheated:true,isSmokeDetected:false,isThermalRunaway:false}
+  ]);
+  assert.equal(mqttPublished[0].slots[0].isSmokeDetected,true);
+  assert.equal(mqttPublished[0].slots[0].isThermalRunaway,true);
+  assert.equal(mqttPublished[0].slots[0].isOverheated,true);
+  assert.equal(mqttPublished[0].slots[1].isOverheated,false,'cooled slot telemetry does not re-trigger hot extension');
+  assert.equal(mqttPublished[0].slots[1].isSmokeDetected,false);
+  assert.equal(mqttPublished[0].slots[1].isThermalRunaway,false);
+  console.log('PASS Plan 2 controller metrics, runaway, preventive hold, permanent lock and MQTT telemetry');
+})();
 
 (async()=>{
   let appliedLease=null,resetCalls=0;

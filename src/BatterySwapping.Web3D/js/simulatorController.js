@@ -290,7 +290,7 @@ const SimulatorController = (() => {
     for (const id of ids) {
       localStorage.setItem("bss-commands:" + id, JSON.stringify(stationData[id].commands));
       localStorage.setItem("bss-events:" + id, JSON.stringify(stationData[id].pending));
-      localStorage.setItem("bss-cooldowns:" + id, JSON.stringify(stationData[id].slots.filter(s=>s.cooldownUntil).map(s=>({slotNumber:s.id,batteryId:s.batteryId,startedAt:s.cooldownStartedAt,unlockAfter:s.cooldownUntil,incidentCount:s.incidentCount,requiresAdmin:s.requiresAdmin}))));
+      localStorage.setItem("bss-cooldowns:" + id, JSON.stringify(stationData[id].slots.filter(s=>s.cooldownUntil || s.permanentLock || s.emergencyCutoff || s.isThermalRunaway || s.isSmokeDetected).map(s=>({slotNumber:s.id,batteryId:s.batteryId,startedAt:s.cooldownStartedAt,lastHotAt:s.lastHotAt,unlockAfter:s.cooldownUntil,stableUnder35Since:s.stableUnder35Since,incidentCount:s.incidentCount,requiresAdmin:s.requiresAdmin,emergencyCutoff:!!s.emergencyCutoff,permanentLock:!!s.permanentLock,isThermalRunaway:!!s.isThermalRunaway,isSmokeDetected:!!s.isSmokeDetected}))));
     }
   }
 
@@ -299,12 +299,16 @@ const SimulatorController = (() => {
       slot.incidentCount = 0;
       slot.totalIncidents = 0;
       slot.requiresAdmin = false;
+      slot.permanentLock = false;
+      slot.emergencyShutdown = false;
       return;
     }
     const ts = slot.batteryId ? snapshot.thermalStates.find((t) => t.batteryId === slot.batteryId) : null;
     slot.incidentCount = ts ? (ts.incidentCount || 0) : 0;
     slot.totalIncidents = ts ? (ts.totalIncidents || 0) : 0;
     slot.requiresAdmin = ts ? !!ts.requiresAdmin : false;
+    slot.permanentLock = ts ? !!ts.permanentLock : false;
+    slot.emergencyShutdown = ts ? !!ts.emergencyShutdown : false;
   }
 
   function syncCooldowns(st, rows=[]) {
@@ -316,9 +320,17 @@ const SimulatorController = (() => {
         if(local.batteryId && local.batteryId===slot.batteryId){
           slot.incidentCount=local.incidentCount||slot.incidentCount||0;
           slot.requiresAdmin=!!local.requiresAdmin;
+          slot.permanentLock=!!(slot.permanentLock||local.permanentLock);
+          slot.emergencyCutoff=!!(slot.emergencyCutoff||local.emergencyCutoff);
+          slot.isThermalRunaway=!!(slot.isThermalRunaway||local.isThermalRunaway);
+          slot.isSmokeDetected=!!(slot.isSmokeDetected||local.isSmokeDetected);
         }
         slot.cooldownStartedAt=slot.cooldownStartedAt||local.startedAt;
+        if(local.lastHotAt) slot.lastHotAt=Math.max(slot.lastHotAt||0,local.lastHotAt);
         slot.cooldownUntil=Math.max(slot.cooldownUntil||0,local.unlockAfter||0);
+        if(!slot.stableUnder35Since && local.stableUnder35Since && slot.temperature<35 && !slot.isThermalRunaway && !slot.isSmokeDetected){
+          slot.stableUnder35Since=local.stableUnder35Since;
+        }
       }
       const slotRows=rows.filter(r=>r.slotNumber===slot.id);
       const activeServer=slotRows.find(r=>!r.clearedAt);
@@ -328,16 +340,23 @@ const SimulatorController = (() => {
         if(sameBattery){
           slot.incidentCount=server.incidentCount||0;
           slot.requiresAdmin=!!server.requiresAdmin;
+          slot.emergencyCutoff=!!server.emergencyCutoff;
         }
         const start=Date.parse(server.startedAt),until=Date.parse(server.unlockAfter),cleared=server.clearedAt?Date.parse(server.clearedAt):null;
+        const lastHot=server.lastHotAt?Date.parse(server.lastHotAt):null;
+        const stableSince=server.stableUnder35Since?Date.parse(server.stableUnder35Since):null;
         if(cleared){
-          if(sameBattery && (slot.cooldownUntil || slot.isOverheated) && cleared>=(slot.cooldownStartedAt||0) && Date.now()>=(slot.cooldownUntil||0) && slot.temperature<35){
+          if(sameBattery && (slot.cooldownUntil || slot.isOverheated) && cleared>=(slot.cooldownStartedAt||0) && Date.now()>=(slot.cooldownUntil||0) && slot.temperature<35 && !slot.isThermalRunaway && !slot.isSmokeDetected){
             BmsModel.clear(slot);
             if(st.cutOffLatched || (st.snapshot?.operatingState && st.snapshot.operatingState!=="HoatDong"))slot.isLocked=true;
           }
         } else if(!server.batteryId || sameBattery){
           slot.cooldownStartedAt=slot.cooldownStartedAt||start;
-          slot.cooldownUntil=Math.max(slot.cooldownUntil||0,until);
+          if(lastHot && Number.isFinite(lastHot)) slot.lastHotAt=Math.max(slot.lastHotAt||0,lastHot);
+          if(Number.isFinite(until)) slot.cooldownUntil=Math.max(slot.cooldownUntil||0,until);
+          if(stableSince && Number.isFinite(stableSince) && slot.temperature<35 && !slot.isThermalRunaway && !slot.isSmokeDetected){
+            slot.stableUnder35Since=slot.stableUnder35Since?Math.min(slot.stableUnder35Since,stableSince):stableSince;
+          }
         }
       }
       if(thermalStates){
@@ -350,10 +369,25 @@ const SimulatorController = (() => {
         } else {
           slot.totalIncidents=ts?(ts.totalIncidents||0):0;
         }
+        slot.permanentLock=ts?!!ts.permanentLock:false;
+        slot.emergencyShutdown=ts?!!ts.emergencyShutdown:false;
       }
       BmsModel.protect(slot);
     }
     persist(st.id);
+  }
+  function canReplaceLockedSlot(slot, now = Date.now()) {
+    if (!slot) return false;
+    if (!BmsModel.locked(slot, now)) return true;
+    return !!(
+      slot.permanentLock &&
+      !slot.isThermalRunaway &&
+      !slot.isSmokeDetected &&
+      slot.temperature < 35 &&
+      now >= (slot.cooldownUntil || 0) &&
+      !!slot.stableUnder35Since &&
+      (now - slot.stableUnder35Since) >= BmsModel.stableUnder35Ms
+    );
   }
   function updateSafety(st) {
     for(const slot of st.slots) BmsModel.protect(slot);
@@ -440,6 +474,49 @@ const SimulatorController = (() => {
       slotTitleEl.textContent = `Ngăn ${s.id} • ${s.batteryId || "Trống"}`;
     }
 
+    const formatSafetyStatus = (slot) => {
+      const nowMs = Date.now();
+      const stableSec = slot.stableUnder35Since
+        ? Math.min(10, Math.max(0, Math.floor((nowMs - slot.stableUnder35Since) / 1000)))
+        : 0;
+      if (slot.isThermalRunaway || slot.isSmokeDetected) {
+        return "🔥 KHẨN CẤP: Thoát nhiệt / Khói (Tự sinh nhiệt — đã ngắt CUT_OFF)";
+      }
+      if (slot.permanentLock) {
+        if (slot.cooldownUntil && nowMs < slot.cooldownUntil) {
+          const rem = Math.ceil((slot.cooldownUntil - nowMs) / 1000);
+          return `⛔ KHÓA VĨNH VIỄN (quá nhiệt ≥7 lần) — còn ${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")} cách ly, bắt buộc thay thu hồi`;
+        }
+        if (slot.temperature >= 35) return "⛔ KHÓA VĨNH VIỄN — đang làm mát <35°C để thay thu hồi";
+        if (stableSec < 10) return `⛔ KHÓA VĨNH VIỄN — ổn định <35°C (${stableSec}s/10s), bắt buộc REPLACE_BATTERY`;
+        return "⛔ KHÓA VĨNH VIỄN — bắt buộc thay pin thu hồi (REPLACE_BATTERY)";
+      }
+      if (slot.cooldownUntil && nowMs < slot.cooldownUntil) {
+        const rem = Math.ceil((slot.cooldownUntil - nowMs) / 1000);
+        const timerStr = `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")}`;
+        const detail = slot.temperature < 35 && slot.stableUnder35Since
+          ? ` • ổn định <35°C: ${stableSec}s/10s`
+          : slot.temperature >= 55
+          ? " • đang quá nhiệt (gia hạn trượt 5p)"
+          : "";
+        return `${slot.emergencyCutoff ? "🚨 NGẮT KHẨN • " : ""}${timerStr} còn lại (5 phút thực trượt${detail}) — cấm cắm/rút`;
+      }
+      if (BmsModel.locked(slot)) {
+        if (slot.temperature >= 35) return "Đã hết 5 phút — tiếp tục làm mát xuống <35°C";
+        if (!slot.stableUnder35Since || (nowMs - slot.stableUnder35Since) < BmsModel.stableUnder35Ms) {
+          return `Đang kiểm tra ổn định <35°C (${stableSec}s/10s)`;
+        }
+        if (BmsModel.hardFault(slot)) {
+          return `${slot.emergencyCutoff ? "🚨 Ngắt khẩn • " : ""}Chờ Admin xác nhận trên App Desktop`;
+        }
+        return "Đã ổn định <35°C (10s/10s) — chờ máy chủ tự phục hồi";
+      }
+      if (slot.thermalPreventiveHold || slot.temperature >= 45) {
+        return "⚠️ Ngắt sạc phòng ngừa 0A (45–54.9°C) — giữ làm mát đến <40°C";
+      }
+      return "Không khóa";
+    };
+
     const metrics = [
       ["Mức pin", s.hasBattery ? s.soc.toFixed(1) + "%" : "—"],
       ["Sức khỏe", s.hasBattery ? s.soh.toFixed(1) + "%" : "—"],
@@ -448,10 +525,10 @@ const SimulatorController = (() => {
       ["Dòng sạc", s.current.toFixed(1) + " A"],
       ["Cửa hộc", s.isDoorOpen ? "Mở" : "Đóng"],
       ["Khóa bảo trì", s.isLocked ? "Đang khóa" : "Bình thường"],
-      ["Làm mát", s.isCooling ? (BmsModel.locked(s) ? "Đang bật (Tự động)" : "Đang bật (Thủ công)") : "Tắt"],
-      ["Số lần quá nhiệt", `${s.incidentCount||0} / 3${BmsModel.hardFault(s) ? " — cần quản trị viên" : ""}`],
-      ...(s.hasBattery && (s.totalIncidents || 0) >= 3 ? [["Lịch sử quá nhiệt", `Tổng lịch sử: ${s.totalIncidents} lần — khuyến nghị kiểm định/thay pin`]] : []),
-      ["Khóa an toàn (thời gian thực)", s.cooldownUntil && Date.now()<s.cooldownUntil ? `${Math.floor(Math.ceil((s.cooldownUntil-Date.now())/1000)/60)}:${String(Math.ceil((s.cooldownUntil-Date.now())/1000)%60).padStart(2,"0")} còn lại (5 phút thực, không tăng theo tốc độ) — cấm cắm/rút` : BmsModel.locked(s) ? s.temperature>=35 ? "Đã hết 5 phút — tiếp tục làm mát" : BmsModel.hardFault(s) ? "Chờ Admin xác nhận trên App Desktop" : "Chờ máy chủ tự phục hồi" : "Không khóa"],
+      ["Làm mát", s.isCooling ? (BmsModel.locked(s) ? "Đang bật (Tự động khóa nhiệt)" : s.thermalPreventiveHold ? "Đang bật (Phòng ngừa <40°C)" : "Đang bật (Thủ công)") : "Tắt"],
+      ["Số lần quá nhiệt", `${s.incidentCount||0} / 3${s.permanentLock ? " — KHÓA VĨNH VIỄN" : BmsModel.hardFault(s) ? " — cần quản trị viên" : ""}`],
+      ...(s.hasBattery && (s.totalIncidents || 0) >= 3 ? [["Lịch sử quá nhiệt", `Tổng lịch sử: ${s.totalIncidents} lần — ${s.permanentLock ? "Đã khóa vĩnh viễn, bắt buộc thu hồi" : "khuyến nghị kiểm định/thay pin"}`]] : []),
+      ["Khóa an toàn (thời gian thực)", formatSafetyStatus(s)],
     ];
 
     const metricsEl = $("metrics");
@@ -473,7 +550,7 @@ const SimulatorController = (() => {
         ...st.slots.map((t) => {
           let b = document.createElement("button");
           const isEmergencyOrOverheated =
-            t.temperature >= 55 || BmsModel.hardFault(t) || t.requiresAdmin;
+            t.temperature >= 55 || BmsModel.hardFault(t) || t.requiresAdmin || !!t.isThermalRunaway || !!t.isSmokeDetected || !!t.permanentLock;
           const isCoolingLocked = BmsModel.locked(t) && !isEmergencyOrOverheated;
           let statusColor = isEmergencyOrOverheated
             ? "#ef4444"
@@ -674,8 +751,11 @@ const SimulatorController = (() => {
         if(st.resetting || !st.leased || !backend || !MqttSync.connected() || !c.waitingReplacement) return;
         const slot = st.slots.find(x=>x.id===c.slotNumber);
         const battery = st.snapshot?.batteries.find(p=>p.maPin===c.batteryId);
-        if(!slot || BmsModel.locked(slot) || !battery || slot.temperature>=35 || battery.nhietDo>=35 || battery.soH<80 ||
+        if(!slot || !canReplaceLockedSlot(slot) || !battery || slot.temperature>=35 || battery.nhietDo>=35 || battery.soH<80 ||
           STATION_IDS.some(id=>stationData[id].slots.some(t=>t.batteryId===c.batteryId))) return;
+        BmsModel.clear(slot);
+        slot.permanentLock = false;
+        slot.emergencyShutdown = false;
         Object.assign(slot,{batteryId:battery.maPin,hasBattery:true,soc:battery.soC,soh:battery.soH,
           designCapacityAh:battery.dungLuongThietKe||30,temperature:battery.nhietDo,voltage:battery.dienAp,current:0,isOverheated:false,isLocked:false,
           isDoorOpen:false,isEjected:false,isCharging:false});
@@ -689,7 +769,7 @@ const SimulatorController = (() => {
       const overheatLocked = BmsModel.locked(s);
       overheatBtn.disabled = st.resetting || !st.leased || !s.hasBattery || overheatLocked;
       overheatBtn.textContent = overheatLocked
-        ? (BmsModel.hardFault(s) ? "🔒 Quá nhiệt lần 3 (Chờ Admin)" : "🔒 Đang cách ly 5 phút")
+        ? (s.permanentLock ? "⛔ Đã khóa vĩnh viễn" : BmsModel.hardFault(s) ? "🔒 Quá nhiệt / Chờ Admin" : "🔒 Đang cách ly 5 phút")
         : "⚠️ Lỗi quá nhiệt 65°C";
     }
     const coolBtn = $("cool");
@@ -697,9 +777,19 @@ const SimulatorController = (() => {
       coolBtn.disabled = st.resetting || !st.leased || !s.hasBattery;
       coolBtn.textContent = BmsModel.locked(s)
         ? "❄️ Đang làm mát (Khóa nhiệt)"
+        : (s.thermalPreventiveHold || s.temperature >= 45)
+        ? "❄️ Đang làm mát (Ngắt sạc <40°C)"
         : s.isCooling
         ? "❄️ Tắt làm mát"
         : "❄️ Bật làm mát";
+    }
+    const runawayBtn = $("runaway");
+    if (runawayBtn) {
+      const activeRunaway = !!(s.isThermalRunaway || s.isSmokeDetected);
+      runawayBtn.disabled = st.resetting || !st.leased || !s.hasBattery || activeRunaway;
+      runawayBtn.textContent = activeRunaway
+        ? "🔥 Đang thoát nhiệt & khói (CUT_OFF)"
+        : "🔥 Thoát nhiệt & Khói";
     }
 
     const simTimeEl = $("sim-time");
@@ -722,7 +812,7 @@ const SimulatorController = (() => {
     let ledIntensity = 0.6;
 
     const isEmergencyOrOverheated =
-      s.temperature >= 55 || BmsModel.hardFault(s) || s.requiresAdmin;
+      s.temperature >= 55 || BmsModel.hardFault(s) || s.requiresAdmin || !!s.isThermalRunaway || !!s.isSmokeDetected || !!s.permanentLock;
     const isCoolingLocked = BmsModel.locked(s) && !isEmergencyOrOverheated;
 
     if (isEmergencyOrOverheated) {
@@ -749,10 +839,11 @@ const SimulatorController = (() => {
     const stObj = CabinetModel.getStation(stationId);
     const slotObj = stObj?.slots.find((x) => x.slotId === s.id);
 
-    if (s.temperature >= 55 && slotObj && !ParticleSystem.isOverheating(emitterKey)) {
+    const shouldEmitSmoke = s.temperature >= 55 || !!s.isSmokeDetected || !!s.isThermalRunaway;
+    if (shouldEmitSmoke && slotObj && !ParticleSystem.isOverheating(emitterKey)) {
       ParticleSystem.startOverheat(emitterKey, slotObj.smokeAnchor);
     }
-    if (s.temperature < 55) {
+    if (!shouldEmitSmoke) {
       ParticleSystem.stopOverheat(emitterKey);
     }
   }
@@ -847,7 +938,7 @@ const SimulatorController = (() => {
     let waitingForCooling = false;
     const s = st.slots.find((t) => t.id === c.slotNumber);
 
-    if(["UNLOCK_SLOT","EJECT_BATTERY","RETURN_OLD_BATTERY","REPLACE_BATTERY","RESTORE_STATION","UNLOCK_MAINTENANCE"].includes(c.command) && (c.command==="RESTORE_STATION"?st.slots.some(t=>BmsModel.locked(t)):BmsModel.locked(s))){
+    if(["UNLOCK_SLOT","EJECT_BATTERY","RETURN_OLD_BATTERY","REPLACE_BATTERY","RESTORE_STATION","UNLOCK_MAINTENANCE"].includes(c.command) && (c.command==="RESTORE_STATION"?st.slots.some(t=>BmsModel.locked(t)):c.command==="REPLACE_BATTERY"?!canReplaceLockedSlot(s):BmsModel.locked(s))){
       st.commands[c.commandId]={success:false,pending:true,slotNumber:c.slotNumber,batteryId:c.batteryId,sessionId:c.sessionId};persist(targetStation);ack(targetStation,c.commandId);return;
     }
     switch (c.command) {
@@ -905,7 +996,7 @@ const SimulatorController = (() => {
         );
         break;
       case "RESTORE_STATION":
-        success = st.slots.every((t) => t.temperature < 35);
+        success = st.slots.every((t) => t.temperature < 35 && !t.isThermalRunaway && !t.isSmokeDetected && !t.permanentLock);
         if (success) {
           st.cutOffLatched=false;
           st.slots.forEach((t) =>
@@ -913,6 +1004,7 @@ const SimulatorController = (() => {
               isLocked: false,
               isDoorOpen: false,
               isOverheated: false,
+              emergencyCutoff: false,
             })
           );
         }
@@ -925,8 +1017,12 @@ const SimulatorController = (() => {
         break;
       case "AUTO_RESET_ALARM":
       case "RESET_ALARM":
-        success = !!s && s.hasBattery && (!c.batteryId || c.batteryId === s.batteryId) && (c.command !== "AUTO_RESET_ALARM" || !BmsModel.hardFault(s));
+        success = !!s && s.hasBattery && !s.permanentLock && (!c.batteryId || c.batteryId === s.batteryId) && (c.command !== "AUTO_RESET_ALARM" || !BmsModel.hardFault(s));
         if (success) {
+          if (c.command === "RESET_ALARM" && (s.isThermalRunaway || s.isSmokeDetected)) {
+            s.isThermalRunaway = false;
+            s.isSmokeDetected = false;
+          }
           s.isCooling = true; s.isLocked = true; s.isDoorOpen = false; s.isEjected = false; s.current = 0;
           waitingForCooling = true;
         }
@@ -1848,19 +1944,28 @@ const SimulatorController = (() => {
       let s = st.slots.find((t) => t.id === st.selectedSlot);
       if (!s || !s.hasBattery) return;
 
-      if (BmsModel.locked(s)) {
+      if (BmsModel.locked(s) || s.thermalPreventiveHold || s.temperature >= 45) {
         s.isCooling = true;
-        if (BmsModel.hardFault(s)) {
+        if (s.isThermalRunaway || s.isSmokeDetected) {
           notice(
-            `Ngăn #${s.id} đang khóa cứng do quá nhiệt lần ${s.incidentCount || 3}/3; làm mát tự động đang bật. Cần Admin xác nhận reset trên Desktop sau khi đủ 5 phút và < 35°C.`
+            `🔥 Ngăn #${s.id} đang thoát nhiệt & khói (tự sinh nhiệt). Nút làm mát không thể tắt báo động khẩn — cần xử lý khẩn cấp / thay thu hồi pin hoặc Admin Reset.`
+          );
+        } else if (BmsModel.hardFault(s)) {
+          notice(
+            `Ngăn #${s.id} đang khóa cứng (${s.permanentLock ? "khóa vĩnh viễn" : `quá nhiệt lần ${s.incidentCount || 3}/3`}); làm mát tự động đang bật. Cần Admin xử lý trên Desktop sau khi đủ 5 phút và < 35°C ổn định 10s.`
+          );
+        } else if (BmsModel.locked(s)) {
+          notice(
+            `Ngăn #${s.id} đang bật làm mát tự động và bị khóa an toàn cho đến khi đủ 5 phút, nhiệt độ < 35°C liên tục 10 giây và hoàn tất phục hồi.`
           );
         } else {
           notice(
-            `Ngăn #${s.id} đang bật làm mát tự động và bị khóa an toàn cho đến khi đủ 5 phút, nhiệt độ < 35°C và hoàn tất phục hồi.`
+            `Ngăn #${s.id} đang ở ngưỡng phòng ngừa (≥ 45°C): đã ngắt sạc 0A và khóa quạt làm mát đến khi nhiệt độ hạ dưới 40°C.`
           );
         }
       } else {
-        s.isCooling = !s.isCooling;
+        s.manualCooling = !s.manualCooling;
+        s.isCooling = s.manualCooling;
         if (s.isLocked) {
           notice(
             s.isCooling
@@ -1878,6 +1983,34 @@ const SimulatorController = (() => {
       flush(activeStationId);
       render();
     };
+
+    const runawayEl = $("runaway");
+    if (runawayEl) {
+      runawayEl.onclick = () => {
+        const st = stationData[activeStationId];
+        if (!st || !st.leased || st.resetting) return;
+        let s = st.slots.find((t) => t.id === st.selectedSlot);
+        if (!s?.hasBattery) return;
+
+        s.isThermalRunaway = true;
+        s.isSmokeDetected = true;
+        s.requiresAdmin = true;
+        s.emergencyCutoff = true;
+        s.temperature = Math.max(s.temperature, 62);
+        BmsModel.protect(s);
+        MqttSync.publish(activeStationId, "alerts", st.slots, {
+          event: "THERMAL_RUNAWAY",
+          slotNumber: s.id,
+          batteryId: s.batteryId,
+        });
+        flush(activeStationId);
+        visuals(activeStationId, s);
+        render();
+        notice(
+          `🔥 KHẨN CẤP: Ngăn #${s.id} (${s.batteryId}) xảy ra thoát nhiệt & khói! Đã khóa khẩn và kích hoạt ngắt toàn trạm CUT_OFF.`
+        );
+      };
+    }
 
     if (token) {
       try {

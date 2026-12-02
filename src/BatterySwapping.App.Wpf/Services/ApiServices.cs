@@ -24,27 +24,57 @@ public static class BssApi
     {
         var cooldowns = await Client.Get<List<SlotCooldown>>($"stations/{station}/cooldowns");
         var active = cooldowns.Find(c => c.SlotNumber == slot && c.ClearedAt == null);
+
+        string? batteryId = active?.BatteryId;
+        if (string.IsNullOrWhiteSpace(batteryId))
+        {
+            try
+            {
+                var slots = await Client.Get<List<NganTu>>($"stations/{station}/slots");
+                batteryId = slots.Find(s => s.SoThuTu == slot)?.MaPinHienTai;
+            }
+            catch
+            {
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(batteryId))
+        {
+            try
+            {
+                var thermalStates = await Client.Get<List<BatteryThermalState>>("batteries/thermal-states");
+                var state = thermalStates.Find(s => string.Equals(s.BatteryId, batteryId, StringComparison.OrdinalIgnoreCase));
+                if (state != null && (state.PermanentLock || state.TotalIncidents >= 7))
+                {
+                    return $"Pin {batteryId} tại ngăn #{slot} đã bị KHÓA VĨNH VIỄN (PermanentLock / Quarantine sau {state.TotalIncidents} lần quá nhiệt). Không thể thực hiện RESET_ALARM — Admin bắt buộc dùng nghiệp vụ REPLACE_BATTERY để thu hồi và thay pin mới.";
+                }
+            }
+            catch
+            {
+            }
+        }
+
         if (active == null) return null;
-        if (!active.RequiresAdmin && active.IncidentCount < 3)
+        if (!active.RequiresAdmin && active.IncidentCount < 3 && !active.EmergencyCutoff)
             return $"Ngăn #{slot} quá nhiệt lần {active.IncidentCount}: tự động làm mát và giữ khóa tối thiểu 5 phút thực. Khi dưới 35°C, hệ thống và thiết bị tự động khôi phục; không cần Admin hoặc kỹ thuật viên xác nhận reset.";
         if (AuthService.CurrentUser?.VaiTro != "Admin")
-            return $"Ngăn #{slot} quá nhiệt lần {active.IncidentCount}: chỉ Admin được xác nhận reset sau tối thiểu 5 phút thực và nhiệt độ dưới 35°C. Kỹ thuật viên không được mở khóa.";
+            return $"Ngăn #{slot} quá nhiệt lần {active.IncidentCount}: chỉ Admin được xác nhận reset sau tối thiểu 5 phút thực và nhiệt độ dưới 35°C ổn định 10 giây. Kỹ thuật viên không được mở khóa.";
         return null;
     }
     static readonly Dictionary<string,string> MaintenanceKeys=new();
-    public static async Task Maintenance(string station,int slot,string action,string? battery,string note)
+    public static async Task Maintenance(string station,int slot,string action,string? battery,string note,string? inspectionReport=null)
     {
         if (action == "RESET_ALARM")
         {
             var reason = await GetThermalResetBlockReason(station, slot);
             if (reason != null) throw new InvalidOperationException(reason);
         }
-        string operation=$"{AuthService.CurrentUser?.MaTK}:{station}:{slot}:{action}:{battery}:{note}";
+        string operation=$"{AuthService.CurrentUser?.MaTK}:{station}:{slot}:{action}:{battery}:{note}:{inspectionReport}";
         if(!MaintenanceKeys.TryGetValue(operation,out var key))MaintenanceKeys[operation]=key=Guid.NewGuid().ToString();
         MaintenanceOrder order;
         try
         {
-            order=await Client.Post<MaintenanceOrder>("maintenance",new MaintenanceOrderRequest(station,slot,action,battery,note,key));
+            order=await Client.Post<MaintenanceOrder>("maintenance",new MaintenanceOrderRequest(station,slot,action,battery,note,key,inspectionReport));
         }
         catch
         {
@@ -87,12 +117,15 @@ public class StationService
     public Task<List<NganTu>> GetCabinetSlots(string station)=>BssApi.Client.Get<List<NganTu>>($"stations/{station}/slots");
     public async Task<Operation> AddStation(TramPin station){try{await BssApi.Client.Post<TramPin>("stations",BssApi.Body(station));return new(true);}catch(Exception e){return new(false,e.Message);}}
     public Task SetDoorState(string station,int number,bool open)=>BssApi.Command(station,open?"UNLOCK_SLOT":"CLOSE_SLOT",number);
-    public async Task SetMaintenanceLock(string station,int number,bool locked)
+    public async Task SetMaintenanceLock(string station,int number,bool locked,string? inspectionReport=null)
     {
         if(locked){await BssApi.Command(station,"LOCK_SLOT",number);return;}
         var cooldowns=await BssApi.Client.Get<List<SlotCooldown>>($"stations/{station}/cooldowns");
         if(cooldowns.Any(c=>c.SlotNumber==number&&c.ClearedAt==null))
-            await BssApi.Maintenance(station,number,"RESET_ALARM",null,"Kiểm tra an toàn và mở khóa bảo trì");
+        {
+            string note = string.IsNullOrWhiteSpace(inspectionReport) ? "Kiểm tra an toàn và mở khóa bảo trì" : inspectionReport.Trim();
+            await BssApi.Maintenance(station,number,"RESET_ALARM",null,note,inspectionReport);
+        }
         else
             await BssApi.Command(station,"UNLOCK_MAINTENANCE",number);
     }
@@ -139,7 +172,7 @@ public class BatteryService
     }
     public async Task<BatteryInspectionResult?> InspectBattery(string id){var p=(await GetAllBatteries()).Find(p=>p.MaPin==id);return p==null?null:new(){IsOverheated=p.NhietDo>=55||p.TrangThai=="LoiQuaNhiet",IsDegraded=p.SoH<80,HealthStatusDescription=$"SoC {p.SoC:F1}% • SoH {p.SoH:F1}% • {p.NhietDo:F1}°C",RecommendedAction=p.NhietDo>=55?"Giữ khóa tối thiểu 5 phút thực và làm mát dưới 35°C. Hai lần đầu tự khôi phục; từ lần 3 cần Admin xác nhận.":p.SoH<80?"Thu hồi và thay pin mới.":"Theo dõi thông số BMS."};}
     public async Task<Operation> AddBattery(Pin pin){try{await BssApi.Client.Post<Pin>("batteries",BssApi.Body(pin));return new(true);}catch(Exception e){return new(false,e.Message);}}
-    public async Task<Operation> MaintainBattery(string station,int slot,string pin,string technician,string note){try{await BssApi.Maintenance(station,slot,"RESET_ALARM",null,note);return new(true);}catch(Exception e){return new(false,e.Message);}}
+    public async Task<Operation> MaintainBattery(string station,int slot,string pin,string technician,string note,string? inspectionReport=null){try{await BssApi.Maintenance(station,slot,"RESET_ALARM",null,note,inspectionReport);return new(true);}catch(Exception e){return new(false,e.Message);}}
     public async Task<Operation> ReplaceBattery(string station,int slot,string oldPin,string newPin,string technician,string note){try{await BssApi.Maintenance(station,slot,"REPLACE_BATTERY",newPin,note);return new(true);}catch(Exception e){return new(false,e.Message);}}
 }
 public class SafetyMonitorService
@@ -162,7 +195,7 @@ public class SafetyMonitorService
             if(cooldowns.Any(c=>c.SlotNumber==a.MaNgan.Value&&c.ClearedAt==null))
             {
                 if(!moKhoaNganTu)throw new InvalidOperationException($"Ngăn #{a.MaNgan.Value} đang trong đợt khóa bảo vệ nhiệt; cần xác nhận reset an toàn.");
-                await BssApi.Maintenance(a.MaTram,a.MaNgan.Value,"RESET_ALARM",null,note);
+                await BssApi.Maintenance(a.MaTram,a.MaNgan.Value,"RESET_ALARM",null,note,note.Length>=10?note:null);
                 return true;
             }
         }

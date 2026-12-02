@@ -122,7 +122,7 @@ try{
     Check(store.Read(db=>db.Scalar("SELECT MaPinDangMuon FROM dbo.KhachHang WHERE MaKH=1"))==null,"received old battery leaves customer custody before charge");
     try{await tech.Post<MaintenanceOrder>("maintenance",new MaintenanceOrderRequest("TRAM-BK01",recovery.ReturnSlot,"RESET_ALARM",null,"Chặn reset sớm",Guid.NewGuid().ToString()));throw new Exception("early cooldown bypass");}catch(InvalidOperationException){Check(true,"hot receipt cannot be reset before five minutes");}
     // Dedicated fixture time travel only: deterministic endpoint regression avoids sleeping five minutes.
-    store.Write(db=>db.Exec("UPDATE dbo.BssSlotCooldowns SET StartedAt=DATEADD(minute,-6,SYSDATETIMEOFFSET()),UnlockAfter=DATEADD(minute,-1,SYSDATETIMEOFFSET()) WHERE StationId='TRAM-BK01' AND SlotNumber=@n",("@n",recovery.ReturnSlot)));
+    store.Write(db=>db.Exec("UPDATE dbo.BssSlotCooldowns SET StartedAt=DATEADD(minute,-6,SYSDATETIMEOFFSET()),UnlockAfter=DATEADD(minute,-1,SYSDATETIMEOFFSET()),StableUnder35Since=DATEADD(second,-15,SYSDATETIMEOFFSET()) WHERE StationId='TRAM-BK01' AND SlotNumber=@n",("@n",recovery.ReturnSlot)));
     device.Change(recovery.ReturnSlot,t=>t with{Temperature=30});await device.Publish("telemetry");
     await device.ExecuteUntil("AUTO_RESET_ALARM",null);
     await Wait(async()=>(await tech.Get<List<SlotCooldown>>("stations/TRAM-BK01/cooldowns")).Single(c=>c.SlotNumber==recovery.ReturnSlot).ClearedAt!=null);
@@ -145,7 +145,7 @@ try{
     try{await tech.Post<MaintenanceOrder>("maintenance",new MaintenanceOrderRequest("TRAM-BK01",hotSlot,"RESET_ALARM",null,"Nguội sớm chưa hết hạn",Guid.NewGuid().ToString()));throw new Exception("cold early reset bypass");}catch(InvalidOperationException){Check(true,"cooled slot remains locked before five minutes");}
     await RestartServer();
     Check((await admin.Get<List<SlotCooldown>>("stations/TRAM-BK01/cooldowns")).Single(c=>c.SlotNumber==hotSlot).UnlockAfter==cooldown.UnlockAfter,"server restart preserves cooldown deadline");
-    store.Write(db=>db.Exec("UPDATE dbo.BssSlotCooldowns SET StartedAt=DATEADD(minute,-6,SYSDATETIMEOFFSET()),UnlockAfter=DATEADD(minute,-1,SYSDATETIMEOFFSET()) WHERE StationId='TRAM-BK01' AND SlotNumber=@n",("@n",hotSlot)));
+    store.Write(db=>db.Exec("UPDATE dbo.BssSlotCooldowns SET StartedAt=DATEADD(minute,-6,SYSDATETIMEOFFSET()),UnlockAfter=DATEADD(minute,-1,SYSDATETIMEOFFSET()),StableUnder35Since=DATEADD(second,-15,SYSDATETIMEOFFSET()) WHERE StationId='TRAM-BK01' AND SlotNumber=@n",("@n",hotSlot)));
     Check((await tech.Get<List<SlotCooldown>>("stations/TRAM-BK01/cooldowns")).Single(c=>c.SlotNumber==hotSlot).ClearedAt==null,"automatic recovery waits for device acknowledgement");
     await device.ExecuteUntil("AUTO_RESET_ALARM",null);
     await Wait(async()=>(await tech.Get<List<SlotCooldown>>("stations/TRAM-BK01/cooldowns")).Single(c=>c.SlotNumber==hotSlot).ClearedAt!=null);

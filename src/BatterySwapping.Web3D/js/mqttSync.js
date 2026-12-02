@@ -142,7 +142,9 @@ const MqttSync = (() => {
         isCharging: s.isCharging,
         isDoorOpen: s.isDoorOpen,
         isLocked: s.isLocked,
-        isOverheated: !!s.isOverheated,
+        isOverheated: s.temperature >= 55 || !!s.isThermalRunaway || !!s.isSmokeDetected,
+        isSmokeDetected: !!s.isSmokeDetected,
+        isThermalRunaway: !!s.isThermalRunaway,
       })),
       ...additional,
     };

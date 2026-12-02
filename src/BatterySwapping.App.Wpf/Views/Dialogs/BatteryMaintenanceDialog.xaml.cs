@@ -20,6 +20,8 @@ namespace BatterySwapping.App.Views.Dialogs
         private readonly Pin _pin;
         private string _stationId = "TRAM-BK01";
         private int _slotNumber = 1;
+        private bool _permanentLock;
+        private bool _requiresAdminThermalReset;
 
         public BatteryMaintenanceDialog(Pin pin, string? stationId = null, int? slotNumber = null)
         {
@@ -63,22 +65,56 @@ namespace BatterySwapping.App.Views.Dialogs
             // Đánh giá chẩn đoán chi tiết từ BatteryService và lịch sử quá nhiệt tích lũy
             var inspection = await _batteryService.InspectBattery(_pin.MaPin);
             var thermalState = await _batteryService.GetThermalStateSafe(_pin.MaPin);
+            SlotCooldown? activeCooldown = null;
+            try
+            {
+                var cooldowns = await BssApi.Client.Get<List<SlotCooldown>>($"stations/{_stationId}/cooldowns");
+                activeCooldown = cooldowns.Find(c => c.SlotNumber == _slotNumber && c.ClearedAt == null);
+            }
+            catch
+            {
+            }
+
+            _permanentLock = (thermalState?.PermanentLock ?? false) || (thermalState?.TotalIncidents ?? 0) >= 7;
+            _requiresAdminThermalReset = (activeCooldown != null && (activeCooldown.RequiresAdmin || activeCooldown.IncidentCount >= 3 || activeCooldown.EmergencyCutoff))
+                                         || (thermalState?.RequiresAdmin ?? false);
             bool hasChronicOverheat = thermalState != null && thermalState.TotalIncidents >= 3;
 
-            if (hasChronicOverheat)
+            if (_permanentLock)
             {
                 borderChronicOverheat.Visibility = Visibility.Visible;
+                borderChronicOverheat.Background = new SolidColorBrush(Color.FromRgb(254, 242, 242));
+                borderChronicOverheat.BorderBrush = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+                lblChronicOverheatTitle.Foreground = new SolidColorBrush(Color.FromRgb(185, 28, 28));
+                lblChronicOverheatDesc.Foreground = new SolidColorBrush(Color.FromRgb(153, 27, 27));
+                lblChronicOverheatTitle.Text = $"⛔ KHÓA VĨNH VIỄN / THU HỒI ({thermalState?.TotalIncidents ?? 7} LẦN QUÁ NHIỆT)";
+                lblChronicOverheatDesc.Text =
+                    $"Pin {_pin.MaPin} đã vượt ngưỡng an toàn và bị KHÓA VĨNH VIỄN (PermanentLock / Quarantine). " +
+                    "Thao tác RESET_ALARM đã bị vô hiệu hóa; Admin/Kỹ thuật viên bắt buộc chọn pin kho và nhấn \"🔄 Thay bằng pin kho\" (REPLACE_BATTERY) để thu hồi.";
+
+                btnMaintain.IsEnabled = false;
+                btnMaintain.ToolTip = "Pin đang khóa vĩnh viễn — chỉ cho phép REPLACE_BATTERY (Thay bằng pin kho).";
+            }
+            else if (hasChronicOverheat)
+            {
+                borderChronicOverheat.Visibility = Visibility.Visible;
+                borderChronicOverheat.Background = new SolidColorBrush(Color.FromRgb(255, 251, 235));
+                borderChronicOverheat.BorderBrush = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+                lblChronicOverheatTitle.Foreground = new SolidColorBrush(Color.FromRgb(180, 83, 9));
+                lblChronicOverheatDesc.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
                 lblChronicOverheatTitle.Text = $"⚠️ CẢNH BÁO TÁI DIỄN QUÁ NHIỆT ({thermalState!.TotalIncidents} LẦN TRONG LỊCH SỬ)";
                 string resetInfo = thermalState.LastAdminResetAt.HasValue
                     ? $", Admin reset gần nhất: {thermalState.LastAdminResetAt.Value.ToLocalTime():dd/MM/yyyy HH:mm}"
                     : "";
                 lblChronicOverheatDesc.Text =
                     $"Pin {_pin.MaPin} đã ghi nhận tổng cộng {thermalState.TotalIncidents} lần quá nhiệt (đợt hiện tại: {thermalState.IncidentCount} lần{resetInfo}). " +
-                    "Ngay cả khi đã được Admin reset, khuyến nghị kiểm định chuyên sâu hoặc thay thế pin khỏi trạm bằng nghiệp vụ REPLACE_BATTERY (nút \"Thay bằng pin kho\").";
+                    "Ngay cả khi đã được Admin reset, khuyến nghị kiểm định chuyên sâu hoặc thay thế pin khỏi trạm bằng nghiệp vụ REPLACE_BATTERY (nút \"🔄 Thay bằng pin kho\").";
+                btnMaintain.IsEnabled = true;
             }
             else
             {
                 borderChronicOverheat.Visibility = Visibility.Collapsed;
+                btnMaintain.IsEnabled = true;
             }
 
             if (inspection != null)
@@ -138,14 +174,31 @@ namespace BatterySwapping.App.Views.Dialogs
 
         private async void BtnMaintain_Click(object sender, RoutedEventArgs e)
         {
+            if (_permanentLock)
+            {
+                MessageBox.Show("Pin đang bị KHÓA VĨNH VIỄN (PermanentLock). Không thể thực hiện RESET_ALARM — vui lòng dùng \"🔄 Thay bằng pin kho\" (REPLACE_BATTERY).",
+                    "Khóa vĩnh viễn", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            string rawNote = txtNote?.Text?.Trim() ?? string.Empty;
+            if (_requiresAdminThermalReset && rawNote.Length < 10)
+            {
+                MessageBox.Show("Ngăn đang yêu cầu Admin xác nhận reset quá nhiệt: vui lòng nhập ghi chú / biên bản kiểm tra hiện trường tối thiểu 10 ký tự.",
+                    "Thiếu biên bản kiểm tra", MessageBoxButton.OK, MessageBoxImage.Warning);
+                txtNote?.Focus();
+                return;
+            }
+
             var sourceButton=sender as System.Windows.Controls.Button;
             if(sourceButton!=null)sourceButton.IsEnabled=false;
             try {
 
             string technicianName = AuthService.CurrentUser?.HoTen ?? "Kỹ thuật viên Trạm";
-            string note = txtNote?.Text?.Trim() ?? "Bảo dưỡng kỹ thuật BMS hoàn tất";
+            string note = string.IsNullOrWhiteSpace(rawNote) ? "Bảo dưỡng kỹ thuật BMS hoàn tất" : rawNote;
+            string? inspectionReport = _requiresAdminThermalReset || rawNote.Length >= 10 ? rawNote : null;
 
-            var outcome = await _batteryService.MaintainBattery(_stationId, _slotNumber, _pin.MaPin, technicianName, note);
+            var outcome = await _batteryService.MaintainBattery(_stationId, _slotNumber, _pin.MaPin, technicianName, note, inspectionReport);
             if (outcome.Success)
             {
                 MessageBox.Show($"Đã hoàn tất bảo dưỡng pin {_pin.MaPin} tại trạm {_stationId} (Ngăn #{_slotNumber})!\n" +
@@ -162,7 +215,7 @@ namespace BatterySwapping.App.Views.Dialogs
             }
 
             } catch(Exception ex){BssApi.Error(ex);}
-            finally {if(sourceButton!=null)sourceButton.IsEnabled=true;}
+            finally {if(sourceButton!=null && !_permanentLock)sourceButton.IsEnabled=true;}
         }
 
         private async void BtnReplace_Click(object sender, RoutedEventArgs e)
