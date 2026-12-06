@@ -1,0 +1,23 @@
+flowchart TB
+ A["Admin / kỹ thuật viên mở sự cố<br/>Xem trạm, ngăn, pin và số đo mới nhất"] --> B{"Reset nhiệt hay thay pin?"}
+ B -- "RESET_ALARM" --> C{"Pin khóa vĩnh viễn?"}
+ C -- Có --> D["Từ chối reset<br/>Bắt buộc thay thu hồi"]
+ C -- Không --> E["Đợt thường 1–2 chờ tự phục hồi<br/>Từ đợt 3 thường: Admin có biên bản<br/>Khói / thoát nhiệt đi nhánh thay thu hồi"]
+ E --> F["Kiểm tra thời hạn cách ly<br/>Dưới 35°C ổn định 10 giây"]
+ B -- "REPLACE_BATTERY" --> G["Chọn pin đã đăng ký trong kho<br/>Đúng loại, BMS đạt, nhiệt dưới 35°C"]
+ D --> G
+ G --> H["Kiểm tra ngăn và pin không vướng phiên<br/>Nếu còn cách ly: chỉ cho nhánh khóa vĩnh viễn<br/>và đã đủ thời gian, nhiệt ổn định"]
+ H --> I["SQL tạo phiếu chống lặp<br/>Giữ ngăn và pin thay thế"]
+ F --> I
+ I --> J["Xếp lệnh MQTT<br/>API trả phiếu và commandId"]
+ J --> K["Web3D thực hiện reset<br/>hoặc chờ thao tác thay pin mô phỏng"]
+ K --> L{"ACK đúng lệnh<br/>và trạng thái vật lý an toàn?"}
+ L -- "Thiếu / chưa rõ" --> M["Giữ phiếu và tài nguyên<br/>Tra cứu, đối soát lệnh"]
+ M --> L
+ L -- "Thất bại rõ ràng" --> N["Ghi lỗi<br/>Kiểm tra điều kiện trước retry"]
+ N --> J
+ L -- Có --> O{"Lệnh thay pin?"}
+ O -- Có --> P["SQL chuyển pin cũ sang Quarantine<br/>Pin kho vào Cabinet<br/>Giữ SoH theo tài sản đã đăng ký"]
+ O -- Không --> Q["Đóng đợt nhiệt theo quyền và ACK"]
+ P --> R["Phiếu Completed<br/>Ghi người xử lý, lệnh, kết quả<br/>Giải phóng giữ chỗ bảo trì"]
+ Q --> R

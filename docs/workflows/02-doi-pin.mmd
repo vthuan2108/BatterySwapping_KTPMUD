@@ -1,0 +1,27 @@
+flowchart TB
+ A["Khách đã đăng nhập<br/>Chọn trạm, gửi mã chống lặp"] --> B{"Yêu cầu đã tồn tại?"}
+ B -- Có --> C["Trả lại cùng phiên"]
+ B -- Không --> D{"Trạm online, hoạt động<br/>Khách có pin đúng loại, đủ ví<br/>Có ngăn trống và pin cấp đạt BMS?"}
+ D -- Không --> E["Từ chối, hiển thị lý do"]
+ D -- Có --> F["Giao dịch SQL: chốt phí, giữ tiền<br/>Giữ hai ngăn và hai pin"]
+ F --> G["AwaitingOldBattery<br/>Gửi UNLOCK_SLOT, chờ thiết bị"]
+ G --> H{"Trả pin hay hủy / hết hạn?"}
+ H -- "Hủy / hết hạn trước nhận pin" --> I["ClosingCancelled / ClosingExpired<br/>Hold về 0, gửi CLOSE_SLOT"]
+ I --> J{"ACK xác nhận ngăn trống<br/>và cửa đóng?"}
+ J -- Có --> K["Cancelled / Expired<br/>Giải phóng tài nguyên"]
+ J -- "Thiếu ACK" --> I
+ J -- "Có tài sản trong ngăn" --> R
+ H -- "Cắm pin, đóng cửa" --> L["MQTT OLD_INSERTED<br/>Kiểm tra lease, phiên và snapshot"]
+ L --> M{"Đúng pin, BMS và tài nguyên hợp lệ?"}
+ M -- Không --> R["NeedsAssistance<br/>Giữ phiên và tài sản để đối soát"]
+ M -- Có --> N["SQL nhận pin cũ, thu phí đúng một lần<br/>Ghi lịch sử DangXuLy, pin mới DangCap<br/>Xếp EJECT_BATTERY"]
+ N --> O["Dispensing<br/>Chờ ACK cấp pin"]
+ O --> P["Khách rút pin mới và đóng cửa<br/>MQTT NEW_TAKEN hợp lệ"]
+ P --> Q["Completed<br/>Gán pin mới cho khách, hoàn tất lịch sử<br/>Giải phóng giữ chỗ"]
+ N -. "Mất kết nối / lỗi sau nhận pin" .-> R
+ O -. "Chưa rõ kết quả lệnh" .-> R
+ R --> S{"Đã thu phí?"}
+ S -- Có --> T["Nhân viên đối soát lệnh hiện có<br/>QUERY_STATUS / resume<br/>Không thu lại phí hoặc cấp lặp"]
+ T --> O
+ S -- Không --> U["Nhân viên yêu cầu RETURN_OLD_BATTERY<br/>Chờ lấy pin cũ, đóng cửa và OLD_RETURNED"]
+ U --> V["Cancelled<br/>Trả quyền giữ pin cũ, không thu phí"]

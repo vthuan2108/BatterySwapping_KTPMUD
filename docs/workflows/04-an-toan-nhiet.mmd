@@ -1,0 +1,29 @@
+flowchart TB
+ A["Web3D tính SoC, nhiệt, dòng theo thời gian<br/>Bảo vệ tại chỗ không phụ thuộc backend"] --> B{"Có khói hoặc<br/>thoát nhiệt mất kiểm soát?"}
+ B -- Có --> C["Khóa và ngắt toàn tủ tại chỗ<br/>MQTT báo động khẩn, giữ cờ khẩn"]
+ C --> D["Backend dừng trạm, khóa toàn trạm<br/>Xếp CUT_OFF, cảnh báo khẩn<br/>Giữ phiên để đối soát"]
+ B -- Không --> E{"Nhiệt độ"}
+ E -- "Dưới 45°C" --> F["Vận hành theo điều kiện sạc<br/>Nếu đã giữ phòng ngừa: chờ dưới 40°C"]
+ E -- "45 đến dưới 55°C" --> G["Dòng sạc 0A, tự làm mát<br/>Giữ phòng ngừa đến dưới 40°C"]
+ E -- "Từ 55°C" --> H["Khóa ngăn, ngắt sạc, bật làm mát<br/>Cấm cắm/rút/mở cửa"]
+ H --> I["Backend ghi đợt mới theo mã pin<br/>Bản tin lặp trong cùng đợt không tăng bộ đếm"]
+ I --> J["Mỗi lần còn nóng hoặc tái nóng<br/>Gia hạn ít nhất 5 phút từ lần nóng gần nhất"]
+ D --> X["Giả lập đã xử lý nguồn sự cố<br/>Chỉ dừng tự sinh nhiệt / khói<br/>Giữ nhiệt, khóa, hạn cách ly và bắt buộc thu hồi"]
+ X --> J
+ J --> K{"Đã hết hạn cách ly<br/>và dưới 35°C ổn định 10 giây<br/>đúng pin, cửa đóng, thiết bị online?"}
+ K -- Không --> J
+ K -- Có --> L{"Từng có khói / thoát nhiệt<br/>hoặc tổng lịch sử từ 7 đợt?"}
+ L -- Có --> M["Không cho reset<br/>Thay pin kho bằng REPLACE_BATTERY<br/>Pin cũ chuyển Quarantine"]
+ L -- Không --> N{"Đợt từ 3 trở lên<br/>hoặc báo động khẩn?"}
+ N -- Không --> O["Backend tự xếp AUTO_RESET_ALARM"]
+ N -- Có --> P["Admin nhập Nguyên nhân, Thao tác, Kết quả<br/>Chỉ RESET_ALARM cho quá nhiệt thường"]
+ O --> Q["Chờ ACK đúng lệnh và đợt<br/>Kiểm tra lại snapshot an toàn"]
+ P --> Q
+ M --> Q
+ Q --> R{"Xác nhận hợp lệ?"}
+ R -- Không --> S["Giữ khóa, tiếp tục chờ / đối soát"]
+ S --> K
+ R -- Có --> T["Đóng đợt / hoàn tất phiếu<br/>Giữ tổng lịch sử nhiệt"]
+ T --> U{"Trạm đang TamDung?"}
+ U -- Không --> A
+ U -- Có --> V["Vẫn khóa toàn trạm<br/>Xử lý hết cảnh báo, phiếu<br/>Admin có biên bản sau khẩn<br/>RESTORE_STATION và chờ ACK"]

@@ -1,0 +1,17 @@
+flowchart TB
+ A["Admin tạo tài khoản khách<br/>Ví bằng 0, chưa có pin"] --> B{"Pin kho hợp lệ<br/>và khách chưa giữ pin?"}
+ B -- Không --> C["Từ chối bàn giao<br/>Đối soát tài sản"]
+ B -- Có --> D["Bàn giao pin đầu tiên<br/>Ghi người thực hiện và lịch sử"]
+ D --> E["Khách đăng nhập WPF bằng mật khẩu<br/>hoặc Kiosk bằng QR/RFID mô phỏng"]
+ E --> F["Xem hồ sơ, ví và pin đang giữ"]
+ F --> G["Nạp ví demo"]
+ G --> H["Chọn trạm và yêu cầu đổi pin"]
+ H --> I["Backend giữ chỗ và điều phối<br/>SQL lưu ví, tài sản, phiên và lệnh"]
+ I --> J["Web3D mô phỏng cửa và cắm/rút pin"]
+ J --> K["MQTT gửi telemetry, sự kiện và ACK"]
+ K --> I
+ I --> L["WPF / Kiosk đọc kết quả qua API"]
+ K --> M["Giám sát an toàn nhiệt"]
+ M --> N["Tự làm mát hoặc ngắt khẩn"]
+ N --> O["Admin / kỹ thuật viên<br/>bảo trì và đối soát"]
+ O --> I

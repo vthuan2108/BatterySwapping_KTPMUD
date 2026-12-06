@@ -1,0 +1,17 @@
+flowchart TB
+ A["Khách chọn số tiền nạp<br/>WPF gửi requestId"] --> B{"Đường nạp demo"}
+ B -- "Tạo yêu cầu payments" --> C["Backend tạo Pending<br/>Ví chưa tăng"]
+ C --> D["Admin mở cổng thanh toán giả lập"]
+ D --> E{"Kết quả"}
+ E -- Succeeded --> F["Giao dịch SQL<br/>Cộng ví, ghi lịch sử, chốt Succeeded"]
+ E -- "Failed / Cancelled" --> G["Chốt kết quả<br/>Không cộng ví"]
+ B -- "Tự nạp wallet/topup" --> H["Chỉ khách có hồ sơ hợp lệ<br/>Tạo yêu cầu rồi tự chốt Succeeded"]
+ H --> F
+ F --> I["Gửi lại cùng mã và kết quả<br/>Trả kết quả cũ, không cộng lặp"]
+ G --> J["Không cho đổi trạng thái cuối"]
+ I --> K["Tổng số dư và số dư khả dụng<br/>Khả dụng = tổng số dư - tiền giữ chỗ"]
+ K --> L["Khởi tạo đổi pin: giữ phí<br/>Chưa trừ tổng số dư"]
+ L --> M{"Đã nhận pin cũ<br/>và kiểm tra hợp lệ?"}
+ M -- Có --> N["Tự động thu phí một lần trong SQL<br/>Giảm số dư, Hold về 0, ghi giao dịch"]
+ M -- "Hủy trước nhận pin" --> O["Hold về 0<br/>Chờ ACK đóng ngăn để nhả tài nguyên"]
+ N --> P["Cấp pin qua lệnh MQTT<br/>Chờ xác nhận vật lý để hoàn tất"]

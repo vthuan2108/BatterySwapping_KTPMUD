@@ -4,6 +4,8 @@
 
 Hệ thống gồm ứng dụng quản lý WPF trên Windows, backend ASP.NET Core, SQL Server và mô phỏng tủ pin Web3D qua MQTT.
 
+Báo cáo Word cập nhật ngày 06/12/2026: [Báo cáo KTPMUD BSS — Đào Văn Thuận, 202414395](docs/reports/Bao_Cao_KTPMUD_BSS_Dao_Van_Thuan_202414395.docx).
+
 ## 1. Chức năng
 
 | Thành phần / vai trò | Chức năng |
@@ -223,6 +225,7 @@ Log do launcher ghi tại `.runtime/server.out.log`, `.runtime/server.err.log`, 
 
 ## 10. Tài liệu
 
+- [Sơ đồ workflow hệ thống, đổi pin, ví và an toàn nhiệt](docs/workflows/README.md)
 - [API và MQTT](docs/API.md)
 - [Chạy và demo cục bộ](docs/LOCAL-DEMO.md)
 - [Ghi chú triển khai](docs/IMPLEMENTATION.md)
@@ -233,7 +236,9 @@ Xem [nghiệp vụ và migration](docs/BUSINESS-WORKFLOWS.md) trước khi chạ
 
 ### Khóa nhiệt tự động
 
-Từ55°C, simulator tự làm mát và khóa ngăn ít nhất5 phút thực. Không cắm/rút/cấp pin hoặc mở ngăn trong thời gian này. Hết5 phút và dưới35°C: hai đợt đầu tự phục hồi sau phản hồi thiết bị; từ đợt thứ3 mới cần Admin xác nhận. tốc độx10/x60 không rút ngắn khóa. Bộ đếm được lưu qua tải lại/restart và hiển thị trên WPF và Web3D. Xem [quy trình chi tiết](docs/BUSINESS-WORKFLOWS.md).
+Từ 45°C, ngắt sạc phòng ngừa đến khi dưới 40°C. Từ 55°C, khóa ngăn và tự làm mát; mỗi lần còn nóng kéo thời hạn ít nhất 5 phút từ lần nóng gần nhất. Phục hồi cần dưới 35°C ổn định 10 giây, dữ liệu liên tục và ACK hợp lệ. Đợt 1–2 tự phục hồi; từ đợt 3 cần Admin có biên bản. Tốc độ x10/x60 không rút ngắn thời gian này.
+
+Khói/thoát nhiệt khóa và ngắt toàn tủ, dừng trạm và bắt buộc thu hồi pin ngay. Nút **Giả lập đã xử lý nguồn sự cố** chỉ dừng tự sinh nhiệt/khói, không đổi nhiệt độ hay mở khóa. Chờ đủ điều kiện rồi thay pin kho; Admin có biên bản mới khôi phục trạm sau ACK. Tổng bảy đợt thường cũng bắt buộc thu hồi; reset giả lập không xóa khóa thu hồi. Xem [quy trình an toàn và giới hạn kiểm chứng](docs/SAFETY-RECOVERY.md).
 
 ### Reset Simulation và thông số ban đầu
 

@@ -86,4 +86,13 @@ Cổng broker vẫn mặc định18883/19001. Cấu hình Broker:Port, Broker:We
 
 POST /api/v1/stations/{station}/simulation/reset (Admin): `{requestId,clientId,leaseId}` → `{resetId,stationId,leaseId}`. Chống lặp; trả409 nếu có giao dịch/bảo trì/lệnh đang dang dở hoặc lease không khớp. Cùng request sau mất phản hồi trả kết quả đã lưu; không random hai lần.
 
-Cooldowns bổ sung incidentCount/requiresAdmin. Các đợt1–2 tự phục hồi bằng AUTO_RESET_ALARM sau5 phút và nhiệt độ dưới35°C. Đợt4 chỉ Admin được POST maintenance với RESET_ALARM. Command thêm thermalStartedAt/adminThermalReset/preserveStationLock; các field do server phát, không dùng nội dung ACK để tự cấp quyền Admin.
+Cooldowns bổ sung incidentCount/requiresAdmin. Các đợt thường 1–2 tự phục hồi bằng AUTO_RESET_ALARM sau hạn trượt năm phút và dưới 35°C liên tục 10 giây. Từ đợt thường 3 cần Admin tạo phiếu RESET_ALARM kèm biên bản. Khói/thoát nhiệt bắt buộc thay thu hồi. Command thêm thermalStartedAt/adminThermalReset/preserveStationLock; các field do server phát, không dùng nội dung ACK để tự cấp quyền Admin.
+# Cập nhật phục hồi an toàn ngày 06/12/2026
+
+`SlotTelemetry` bổ sung các cờ tùy chọn `isSmokeDetected`, `isThermalRunaway`, `emergencyLatched` (mặc định false). Hai cờ đầu phản ánh nguồn sự cố đang hoạt động; `emergencyLatched` giữ yêu cầu ngắt khẩn/thu hồi sau khi nguồn giả lập đã dừng, kể cả kết nối lại. Cờ giữ khẩn riêng không làm gia hạn hạn cách ly nếu số đo đã nguội và nguồn đã ngừng.
+
+`POST /api/v1/stations/{station}/commands` nhận thêm `inspectionReport` tùy chọn. Với `RESTORE_STATION` tại trạm có lịch sử cảnh báo khói khẩn, backend bắt buộc Admin và biên bản. Biên bản gồm `Nguyên nhân: ...`, `Thao tác: ...`, `Kết quả: ...`; mỗi mục ít nhất 5 ký tự, tổng không quá 1000. Biên bản được lưu trong Note của lệnh.
+
+`POST /api/v1/maintenance`: reset thường từ đợt 3 cần biên bản đủ ba mục. Pin có khói/thoát nhiệt bị khóa thu hồi ngay; Admin cũng không được RESET_ALARM. Thay thu hồi sau khẩn cần REPLACE_BATTERY cùng biên bản và pin kho hợp lệ, đủ cách ly/nhiệt ổn định, rồi ACK xác nhận. Thay pin không tự RESTORE_STATION.
+
+Mất telemetry trên 5 giây, đổi lease hoặc restart server phải theo dõi lại cửa sổ 10 giây dưới 35°C. Mã thông điệp, phiên và lệnh vẫn theo schemaVersion 1. Xem [quy trình an toàn](SAFETY-RECOVERY.md).

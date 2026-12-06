@@ -199,73 +199,27 @@ Luồng thành công gồm 7 bước dưới đây. Nhánh hủy, sự cố và 
 
 ---
 
-### QUY TRÌNH 3: BẢO VỆ AN TOÀN NHIỆT, MỞ KHÓA THỦ CÔNG & XỬ LÝ CẢNH BÁO
+### QUY TRÌNH 3: BẢO VỆ QUÁ NHIỆT THÔNG THƯỜNG
 
-Nhiệt độ các khối pin lithium và trạng thái khóa ngăn tủ được giám sát chặt chẽ để minh họa cơ chế bảo vệ nhiệt và hỗ trợ bảo trì. Mô hình chưa chứng minh khả năng ngăn cháy nổ trên pin thật:
+Cập nhật triển khai 06/12/2026. Các ngưỡng là cấu hình demo, chưa được hiệu chỉnh hay kiểm định với pin thật. Quạt trong mô phỏng dùng để thử logic nhiệt; không chứng minh hiệu quả chữa cháy vật lý.
 
-#### 1. Các ngưỡng nhiệt độ cấu hình demo (không phải tiêu chuẩn an toàn pin thật):
+1. Từ 45°C đến dưới 55°C, simulator ngắt dòng sạc và tự làm mát. Chỉ bỏ giữ sạc phòng ngừa khi dưới 40°C.
+2. Từ 55°C, simulator tự đóng/khóa ngăn, ngắt dòng và làm mát tại chỗ. Trong cách ly không được cắm/rút, mở cửa hoặc cấp pin. Backend lưu đợt theo BatteryId, không đếm từng bản tin nóng thành đợt mới.
+3. Mỗi số đo còn nóng hoặc tái nóng cập nhật LastHotAt và kéo UnlockAfter đến ít nhất năm phút sau thời điểm đó. Thời gian này không chạy nhanh theo x10/x60.
+4. Phục hồi yêu cầu hết hạn cách ly, đúng pin, cửa đóng, thiết bị online và nhiệt dưới 35°C liên tục ít nhất 10 giây. Một số đo từ 35°C, khoảng mất telemetry trên năm giây, đổi lease hoặc restart server làm bắt đầu lại cửa sổ theo dõi ổn định. Restart không xóa giữ chỗ, lịch sử hay hạn cách ly.
+5. Hai đợt đầu tự xếp AUTO_RESET_ALARM. Từ đợt ba cần Admin tạo phiếu RESET_ALARM kèm biên bản đủ Nguyên nhân, Thao tác, Kết quả; mỗi mục ít nhất năm ký tự, tổng tối đa 1000 ký tự. Xác nhận trên màn hình không chứng minh đã kiểm định pin thật.
+6. Chỉ sau ACK đúng lệnh, đúng đợt và snapshot an toàn mới đóng cách ly. Nếu trạm đang TamDung thì vẫn giữ khóa toàn trạm. Tổng lịch sử đạt bảy đợt thì pin bị khóa vĩnh viễn, không được reset để dùng lại; bắt buộc thay thu hồi.
+7. UNLOCK_MAINTENANCE chỉ xử lý khóa bảo trì thông thường, không vượt qua cách ly nhiệt. Gửi HTTP 202 chưa phải xác nhận phần cứng đã thực hiện.
 
-- **Đến 45.0°C (điều kiện nhiệt để cấp pin):** Pin được sạc dòng điện tiêu chuẩn (tối đa 15A theo đường cong sạc BMS), đủ điều kiện cấp cho khách hàng nếu đạt `SoC >= 90%` và `SoH >= 80%`.
-- **Trên 45.0°C đến dưới 55.0°C:** Không đủ điều kiện cấp pin mới. Không được suy ra rằng mọi số đo trong khoảng này đều tự tạo một bản ghi cảnh báo; việc hiển thị/cảnh báo và điều kiện cấp pin là hai phần riêng. Người vận hành trên Web3D có thể bật/tắt quạt làm mát chủ động cho ngăn bình thường mà không làm khóa cứng ngăn.
-- **Từ 55.0°C trở lên (Mức sự cố quá nhiệt):** Kích hoạt lập tức quy trình cách ly khẩn cấp.
+### QUY TRÌNH 3A: SỰ CỐ KHÓI VÀ THOÁT NHIỆT MẤT KIỂM SOÁT
 
-#### 2. Quy trình kích hoạt cách ly khẩn cấp & Theo dõi sự cố theo `MaPin`:
-
-- Ngay khi cảm biến phát hiện nhiệt độ `>= 55.0°C` (hoặc cờ `IsOverheated = true`):
-  - Lập tức ngắt dòng sạc về 0A (`DongDien = 0`), bật quạt làm mát tự động (`isCooling = true`).
-  - Khóa chốt cơ điện của ngăn tủ (`KhoaBaoTri = 1`), đóng cửa và ngăn không cho mở cửa.
-  - Sau khi backend nhận dữ liệu hợp lệ, ghi nhận đợt cách ly vào bảng `BssSlotCooldowns` với mốc thời gian: `UnlockAfter = Thời điểm hiện tại + 5 phút`.
-  - **Theo dõi lũy kế theo `MaPin` (`BatteryId`):** Hệ thống cập nhật bộ đếm sự cố `IncidentCount` và `TotalIncidents` trong bảng `BssBatteryThermalState` gắn với chính mã viên pin `BatteryId` (đồng thời ghi nhật ký vào `BssBatteryThermalEvents`). Nhờ theo dõi theo `MaPin` thay vì chỉ theo số ngăn, việc tháo pin lắp sang ngăn khác hoặc trạm khác không thể xóa hay lách lịch sử quá nhiệt của viên pin đó.
-
-Trigger SQL `trg_KiemTraNhietDoPin` trong `Database/02_TriggersAndProcedures.sql` tạo cảnh báo khẩn cấp khi Pin.NhietDo ≥55°C và chưa có cảnh báo khẩn cấp mở cho pin đó; đồng thời đánh dấu LoiQuaNhiet/ngắt dòng/khóa ngăn. Backend quan sát telemetry để quản lý thời hạn cách ly riêng. Không suy ra rằng topic alerts là đường duy nhất sinh cảnh báo. Việc trigger đã được cài đúng trên database đang chạy cần kiểm tra runtime.
-
-#### 3. Cơ chế phục hồi theo số đợt quá nhiệt:
-
-Một đợt mới chỉ được tính khi chưa có cách ly đang mở tại ngăn; nhiều telemetry nóng trong cùng đợt không làm tăng đếm. Mã hiện tại khóa cần Admin từ **lần thứ 3**, không phải lần thứ 4. Số đợt được giữ theo pin sau tự phục hồi; không có thời hạn tự xóa chuỗi lỗi. Tổng số sự cố vẫn được giữ khi reset chuỗi.
-- **Cấp độ 1 & 2 (Pin quá nhiệt lần 1 hoặc lần 2):**
-  - Quạt làm mát tự động chạy liên tục (không cho phép tắt thủ công khi đang khóa nhiệt).
-  - Bắt buộc chờ đủ **5 phút thời gian thực** (đồng hồ thực, không bị rút ngắn bởi hệ số tăng tốc mô phỏng) và nhiệt độ đo được hạ xuống **dưới 35.0°C**.
-  - Khi đủ hai điều kiện, thiết bị online, đúng pin, cửa đóng và không có khóa phiếu bảo trì, máy chủ xếp lệnh `AUTO_RESET_ALARM`. Chỉ sau ACK đúng lệnh/đợt nhiệt kèm trạng thái an toàn, backend mới đóng cách ly, ghi `AutoReset` và cho phép sạc nếu trạm đang hoạt động. Giữ nguyên khóa trạm nếu trạm `TamDung`; gửi lệnh chưa đồng nghĩa đã mở khóa.
-- **Cấp độ 3 (Pin quá nhiệt từ lần thứ 3 trở lên):**
-  - Hệ thống đánh dấu cờ `RequiresAdmin = 1` trên cả `BssBatteryThermalState` và `BssSlotCooldowns`.
-  - Dù đã hết 5 phút và nhiệt độ đã hạ dưới 35.0°C, ngăn tủ vẫn tiếp tục bị khóa cứng tuyệt đối; lệnh `AUTO_RESET_ALARM` sẽ bị từ chối.
-  - **Bắt buộc Quản trị viên (Admin):** Kiểm tra trực tiếp trên ứng dụng Desktop WPF và tạo phiếu bảo trì xác nhận reset quá nhiệt (`RESET_ALARM` với `AdminThermalReset = true`). Khi thiết bị ACK thành công ở nhiệt độ `< 35°C`, hệ thống xóa khóa cách ly, đưa chuỗi `IncidentCount` về 0, tắt `RequiresAdmin = 0`, lưu `LastAdminResetAt` và ghi sự kiện `AdminReset`.
-
-**Cách đọc đèn ngăn trên Web3D.** Pin đang ở 55°C trở lên có đèn đỏ ngay cả trong đợt đầu. Khi nhiệt hạ dưới 55°C ở đợt một hoặc hai, ngăn còn cách ly hiện vàng cam. Ví dụ, ngăn ở 32°C sau hai phút vẫn chặn cắm/rút vì chưa đủ năm phút. Từ đợt ba, cờ yêu cầu Admin duy trì màu đỏ dù pin đã nguội. Bảng BMS hiển thị số đợt, thời gian còn lại hoặc lý do chờ phục hồi.
-
-#### 4. Tách biệt Mở khóa thủ công (`UNLOCK_MAINTENANCE`) với Reset quá nhiệt (`RESET_ALARM`):
-
-- **Ngăn bị khóa bảo trì thông thường (`LOCK_SLOT` trên ngăn trống hoặc ngăn bình thường không có cách ly nhiệt):**
-  - Kỹ thuật viên/Admin bấm mở khóa trên Desktop WPF sẽ gọi lệnh **`UNLOCK_MAINTENANCE`** (`POST /api/v1/stations/{station}/commands`).
-  - Lệnh được chấp nhận khi trạm đang `HoatDong`, ngăn không có `BssSlotCooldowns` đang mở, không thuộc `BssMaintenanceLocks`/`BssReservations` và nhiệt độ `< 55.0°C` (áp dụng được cho cả ngăn trống lẫn ngăn có pin ở nhiệt độ an toàn, không đòi hỏi hạ dưới `35°C`).
-  - Trạm Web3D thực thi mở khóa (`isLocked = false`) và gửi `ACK` xác nhận để cập nhật `KhoaBaoTri = 0`.
-- **Ngăn đang trong đợt cách ly nhiệt (`BssSlotCooldowns` chưa đóng):**
-  - Tuyệt đối bị từ chối lệnh `UNLOCK_MAINTENANCE`, bắt buộc đi qua quy trình chờ đủ 5 phút, `< 35°C` và xác nhận phục hồi nhiệt (`AUTO_RESET_ALARM` hoặc `RESET_ALARM`).
-
-#### 5. Xử lý cảnh báo IoT mức nhẹ/trung bình (`POST /api/v1/alerts/{id}/resolve`):
-
-- Đối với các cảnh báo mức nhẹ/trung bình (như cảnh báo nhiệt độ 45°C - 54.9°C hoặc cảnh báo thông tin không đi kèm khóa cách ly nhiệt):
-  - Kỹ thuật viên/Admin xác nhận đóng cảnh báo trực tiếp qua endpoint `POST /api/v1/alerts/{id}/resolve` (kèm ghi chú tùy chọn).
-  - Hệ thống đánh dấu `CanhBaoIoT.DaXuLy = 1`, lưu `NguoiXuLy` và `GhiChu` mà không cần gửi lệnh phần cứng `RESET_ALARM` gây khóa ngăn tủ ngoài ý muốn.
-- Nếu cảnh báo gắn với ngăn đang có khóa cách ly nhiệt (`BssSlotCooldowns` đang mở), nhiệt độ `>= 55°C` hoặc pin đang ở trạng thái `LoiQuaNhiet`, endpoint sẽ từ chối (HTTP `409`) để bảo đảm cảnh báo quá nhiệt chỉ được đóng sau khi hoàn tất quy trình làm mát an toàn.
-
----
-
-### QUY TRÌNH 3A — Đề xuất xử lý pin tái nóng và sự cố khẩn trong mô phỏng
-
-**Hiện trạng tại `d9b71f9`.** Backend tính hạn cách ly từ lúc bắt đầu đợt quá nhiệt và xét nhiệt độ hiện tại khi phục hồi. Nếu pin nóng trở lại trong cùng đợt, hạn cũ vẫn giữ nguyên. Các quy tắc dưới đây là thay đổi đề xuất cho Web3D và backend, đang chờ triển khai và kiểm thử.
-
-| Tình huống | Hành vi đề xuất |
-|---|---|
-| Một pin đạt 55°C | Tủ tự ngắt dòng sạc, bật làm mát và chặn mở cửa, cắm hoặc rút pin tại ngăn đó. Kiosk hiển thị “Đang làm mát”, số ngăn và thời gian còn lại bằng màu vàng cam. Các ngăn đủ điều kiện khác tiếp tục phục vụ. |
-| Pin vẫn nóng hoặc tái nóng trong lúc cách ly | Mỗi số đo hợp lệ từ 55°C trở lên cập nhật thời điểm nóng gần nhất của viên pin. Hạn cách ly là thời điểm đó cộng 5 phút thực. Giữ nguyên mã đợt sự cố và bộ đếm của pin. |
-| Đợt một hoặc hai đã hạ nhiệt | Tự phục hồi khi hết hạn cách ly, có đủ chuỗi số đo liên tục dưới 35°C, đúng pin, cửa đóng và thiết bị trực tuyến. Nếu nhiệt lên lại từ 35°C hoặc mất dữ liệu, bắt đầu lại thời gian theo dõi ổn định. Trong lúc chờ, giữ khóa và hiển thị lý do. Backend chỉ đóng sự cố sau ACK đúng lệnh và đợt nhiệt kèm số đo còn an toàn. |
-| Đợt quá nhiệt riêng biệt thứ ba của cùng viên pin | Giữ pin ngoài danh sách cấp, hiện đỏ và tạo phiếu kiểm tra cho kỹ thuật viên. Admin ghi nhận kết quả xử lý, chẳng hạn tiếp tục cách ly hoặc thay pin từ kho. Thao tác xác nhận đã đọc cảnh báo chỉ cập nhật nhật ký. |
-| Nhiệt tiếp tục tăng dù dòng sạc đã về 0, hoặc simulator phát tín hiệu khói | Kích hoạt ngay mức khẩn toàn trạm, kể cả ở đợt đầu. Trạm chặn phiên mới, ngắt sạc và báo đỏ cho nhân viên. Các phiên đang dở giữ mã phiên, vị trí tài sản và trạng thái thu phí để đối soát. Tín hiệu khói trong kịch bản này cần có dữ liệu sự kiện riêng ngoài hiệu ứng hình ảnh. |
-
-**Ví dụ nghiệm thu.** Pin nóng lúc 10:00 và tái nóng lần cuối lúc 10:04:50. Dù đến 10:05 đã đo được 34°C, ngăn vẫn khóa. Mốc sớm nhất để *xét* phục hồi là 10:09:50, nếu đã có đủ dữ liệu nhiệt ổn định. Nhật ký vẫn ghi một đợt sự cố. Nếu mất kết nối giữa chừng, Kiosk tiếp tục báo chờ dữ liệu và chặn cắm/rút.
-
-Trước khi triển khai cần chốt hai tham số demo là thời lượng liên tục dưới 35°C và tiêu chí nhận biết xu hướng nhiệt tiếp tục tăng sau ngắt sạc. Các mốc nhiệt và thời gian trong quy trình này phục vụ mô phỏng BSS.
+1. Simulator phát cờ khói/thoát nhiệt, tự khóa và ngắt sạc toàn tủ tại chỗ. Backend nhận MQTT, chuyển trạm TamDung, khóa các ngăn, lưu cảnh báo khẩn và xếp CUT_OFF. Phiên đã nhận pin hoặc thu phí giữ trạng thái cần hỗ trợ, không tự hoàn tiền hoặc cấp thêm pin.
+2. Pin sự cố bị đánh dấu PermanentLock ngay cả ở đợt đầu. Không chờ đủ bảy đợt. Cờ EmergencyLatched trong telemetry giữ dấu vết khẩn khi kết nối mất rồi trở lại; dừng nguồn giả lập không làm mất yêu cầu thu hồi.
+3. Nút riêng “Giả lập đã xử lý nguồn sự cố” chỉ dừng nguồn tự sinh nhiệt và cờ khói giả lập. Nút không thay nhiệt độ, không rút ngắn hạn cách ly, không mở cửa, không xóa đợt, không khôi phục trạm. Sau đó nhiệt giảm theo mô hình làm mát. Đây là công cụ giả lập, không phải hướng dẫn thao tác chữa cháy ngoài thực tế.
+4. Chờ đủ cách ly và nhiệt dưới 35°C ổn định 10 giây với dữ liệu liên tục. RESET_ALARM bị từ chối đối với pin sự cố khẩn, kể cả Admin. Không dùng reset để dừng nguồn tự sinh nhiệt.
+5. Nhân viên chọn pin kho đã đăng ký, lập phiếu REPLACE_BATTERY kèm biên bản Nguyên nhân, Thao tác, Kết quả. Backend giữ chỗ; simulator xác nhận thao tác thay pin và gửi ACK. Pin cũ vào Quarantine/DaThuHoi, giữ PermanentLock và tổng lịch sử; pin mới vào tủ. Không tự tạo pin hay nâng SoH.
+6. Hoàn tất thay pin không khôi phục trạm. Cần xử lý cảnh báo đang mở, đối soát phiếu/lệnh và kiểm tra số đo toàn trạm. Trạm có lịch sử cảnh báo khói khẩn chỉ Admin được yêu cầu RESTORE_STATION kèm biên bản; backend lưu biên bản vào lệnh. WPF chỉ báo hoàn thành sau ACK toàn trạm hợp lệ.
+7. Khi mất phản hồi, giữ phiên/phiếu/tài sản để đối soát; không coi thiếu ACK là đã thất bại. Điều kiện an toàn được kiểm tra lại khi phát lệnh và nhận ACK.
 
 ### QUY TRÌNH 3B: BẢO TRÌ THAY PIN VÀ NGẮT/KHÔI PHỤC TRẠM
 
@@ -420,10 +374,13 @@ Các đường dẫn dưới đây tính từ thư mục gốc dự án:
 - `src/BatterySwapping.Server/Program.cs`, `BusinessEndpoints.cs`, `MaintenanceEndpoints.cs`, `SimulationEndpoints.cs`, `AuthSessions.cs`: endpoint, phân quyền, phiên đăng nhập và migration.
 - `src/BatterySwapping.Web3D/js/bmsModel.js`, `simulatorController.js`, `mqttSync.js`: mô hình vật lý, giao diện demo, xử lý lệnh, sự kiện và MQTT.
 - `src/BatterySwapping.App.Wpf/Services/ApiServices.cs` và các view khách hàng: cách gọi API nạp tiền.
-- `Database/01_CreateDatabaseAndTables.sql`, các migration `06`–`13`: cấu trúc bảng runtime, nghiệp vụ, cách ly, lịch sử nhiệt và mã nhận diện.
+- `Database/01_CreateDatabaseAndTables.sql`, các migration `06`–`14`: cấu trúc bảng runtime, nghiệp vụ, cách ly, lịch sử nhiệt, mã nhận diện và trạng thái an toàn mở rộng.
 
 **26/11/2026 — phiên bản 2.3:** Giữ các cập nhật QR/RFID, thanh toán, mở khóa thủ công và lịch sử nhiệt trong bản 2.2; sửa phạm vi mô phỏng, ranh giới nhiệt, khóa chính ngăn, ACK phục hồi, quyền Desktop; bổ sung hồ sơ ban đầu, hủy/phục hồi, bảo trì thay pin, BMS/reset và các tồn tại phát hiện qua mã. Chưa chạy lại kiểm thử runtime.
 
 **26/11/2026 — phiên bản 2.4.** Đối chiếu thao tác Kiosk với các bước nhận pin, thu phí, cấp và xác nhận lấy pin. Bổ sung ví dụ số dư theo từng bước, ý nghĩa màu đèn và hai tình huống giao diện cần kiểm chứng.
 
 **26/11/2026 — phiên bản 2.5.** Bổ sung quy trình 3A về tái nóng, điều kiện phục hồi và ngắt trạm khẩn, kèm ví dụ nghiệm thu theo thời gian thực.
+
+
+**06/12/2026 — cập nhật an toàn nhiệt:** Tách xử lý nguồn sự cố giả lập khỏi reset; bắt buộc thu hồi pin từng có khói/thoát nhiệt; đếm lại ổn định sau mất dữ liệu/restart/lease; biên bản có ba mục và Admin khôi phục trạm sau khẩn. Desktop hiện dùng WPF. Kết quả kiểm thử bổ sung xem docs/SAFETY-RECOVERY.md.

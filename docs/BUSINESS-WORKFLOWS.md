@@ -1,5 +1,7 @@
 # Quy trình BSS sau chuẩn hóa nghiệp vụ
 
+Quy trình an toàn cập nhật 06/12/2026 nằm trong [SAFETY-RECOVERY.md](SAFETY-RECOVERY.md). Phần an toàn cũ bên dưới được thay bằng quy trình này: nguồn khẩn được dừng bằng công cụ riêng, pin có khói/thoát nhiệt bắt buộc thu hồi và khôi phục trạm cần Admin kèm biên bản.
+
 Cập nhật 06/12/2026: Đã gỡ ứng dụng Avalonia và filter Ubuntu. Desktop hiện dùng WPF trên Windows; các kết quả build Avalonia bên dưới chỉ là lịch sử trước khi gỡ.
 
 ## Phân quyền và xác thực
