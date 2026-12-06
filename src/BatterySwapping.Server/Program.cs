@@ -30,6 +30,8 @@ if(existingIssues.Count>0){
 }
 foreach(var script in new[]{"06_Runtime.sql","07_Business.sql","08_Maintenance.sql","09_Cooldowns.sql","10_AutoThermal.sql","11_ThirdThermal.sql","12_BatteryThermalIncidents.sql","13_KioskQrRfid.sql","14_ThermalSafetyV2.sql"})
     app.Services.GetRequiredService<SqlStore>().Migrate(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,script)));
+// Restart requires a fresh observed stability window; preserve cooldown and assets.
+auditStore.Write(db => db.Exec("UPDATE dbo.BssSlotCooldowns SET StableUnder35Since=NULL WHERE ClearedAt IS NULL; UPDATE dbo.BssBatteryThermalState SET PermanentLock=1 WHERE EmergencyShutdown=1"));
 app.Use(async(ctx,next)=>{
     if(ctx.Connection.RemoteIpAddress is not null && !IPAddress.IsLoopback(ctx.Connection.RemoteIpAddress)){ctx.Response.StatusCode=403;return;}
     ctx.Response.Headers["X-Content-Type-Options"]="nosniff";
@@ -85,7 +87,7 @@ api.MapGet("/history/swaps",()=>new ReportService().GetSwapHistory()).WithMetada
 api.MapGet("/history/topups",()=>new ReportService().GetTopUpHistory()).WithMetadata(admin);
 api.MapGet("/alerts",(SqlStore db)=>db.Read(x=>x.Rows("SELECT * FROM dbo.CanhBaoIoT ORDER BY MaCB DESC"))).WithMetadata(staff);
 api.MapPost("/alerts/{id:int}/resolve",(int id,ResolveAlertRequest? r,HttpContext c,BssEngine e)=>{var u=Who(c);return e.ResolveAlert(id,$"{u.Name} ({u.Role})",r?.Note);}).WithMetadata(staff);
-api.MapPost("/stations/{station}/commands",(string station,CommandRequest r,BssEngine e)=>{var cmd=e.RequestCommand(station,r);return Results.Accepted($"/api/v1/commands/{cmd.CommandId}",cmd);}).WithMetadata(staff);
+api.MapPost("/stations/{station}/commands",(string station,CommandRequest r,BssEngine e,HttpContext c)=>{var cmd=e.RequestCommand(station,r,Who(c).Role=="Admin");return Results.Accepted($"/api/v1/commands/{cmd.CommandId}",cmd);}).WithMetadata(staff);
 api.MapGet("/commands/{id}",(string id,BssEngine e)=>e.Commands().SingleOrDefault(c=>c.CommandId==id)??throw new DomainException("Không tìm thấy lệnh.",404)).WithMetadata(staff);
 api.MapGet("/commands",(BssEngine e)=>e.Commands().Take(200)).WithMetadata(staff);
 api.MapPost("/swaps",(HttpContext c,StartSwap r,BssEngine e)=>{

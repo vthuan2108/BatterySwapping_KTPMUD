@@ -35,6 +35,8 @@ internal static class Program
         if(args.Contains("--simulator")){app=new BatterySwapping.Simulator.App();}
         else {var desktop=new BatterySwapping.App.App();desktop.InitializeComponent();app=desktop;}
         var login=new LoginWindow();
+        new BatterySwapping.App.Views.Dialogs.SafetyInspectionDialog("Kiểm tra biên bản");
+        Check(true,"structured safety inspection window loads");
         Check(login.FindName("txtUsername")!=null,"original XAML login loads");
         var dashboard=new StationDashboardView();
         Check(dashboard.FindName("icSlots")!=null,"original cabinet dashboard loads");

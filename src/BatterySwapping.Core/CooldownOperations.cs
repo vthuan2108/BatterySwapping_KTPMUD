@@ -47,6 +47,7 @@ public sealed partial class BssEngine
         var row = db.Rows("SELECT * FROM dbo.BssBatteryThermalState WHERE BatteryId=@b", ("@b", batteryId)).SingleOrDefault();
         if (row == null) return false;
         bool perm = row.TryGetValue("PermanentLock", out var pl) && pl != null && Convert.ToBoolean(pl);
+        perm |= row.TryGetValue("EmergencyShutdown", out var es) && es != null && Convert.ToBoolean(es);
         int total = Convert.ToInt32(row["TotalIncidents"]);
         return perm || total >= PermanentLockThreshold;
     }
@@ -73,10 +74,13 @@ public sealed partial class BssEngine
 
     void ObserveCooldown(Db db, string station, SlotTelemetry t)
     {
-        bool emergency = t.IsSmokeDetected || t.IsThermalRunaway;
-        bool hot = t.Temperature >= 55 || t.IsOverheated || emergency;
+        bool emergency = t.IsSmokeDetected || t.IsThermalRunaway || t.EmergencyLatched;
         var activeRow = db.Rows("SELECT * FROM dbo.BssSlotCooldowns WHERE StationId=@s AND SlotNumber=@n AND ClearedAt IS NULL", ("@s", station), ("@n", t.SlotNumber)).SingleOrDefault();
         bool activeAtSlot = activeRow != null;
+        // A retained emergency requires recall but is not a still-active heat source.
+        bool hot = t.Temperature >= 55 || t.IsOverheated || t.IsSmokeDetected || t.IsThermalRunaway || (emergency && !activeAtSlot);
+        if(emergency && t.BatteryId!=null)
+            db.Exec("UPDATE dbo.BssBatteryThermalState SET PermanentLock=1,RequiresAdmin=1,EmergencyShutdown=1 WHERE BatteryId=@b",("@b",t.BatteryId));
         var now = CooldownNow;
 
         if (!activeAtSlot && hot && t.BatteryId != null)
@@ -96,7 +100,7 @@ public sealed partial class BssEngine
                 }
                 int nextCount = prevCount + 1;
                 int nextTotal = prevTotal + 1;
-                bool permanentLock = prevPermanent || nextTotal >= PermanentLockThreshold;
+                bool permanentLock = prevPermanent || prevEmergency || emergency || nextTotal >= PermanentLockThreshold;
                 bool requiresAdmin = nextCount >= 3 || emergency || permanentLock;
                 bool emergencyShutdown = prevEmergency || emergency;
 
@@ -139,7 +143,7 @@ public sealed partial class BssEngine
             {
                 var stateRow = db.Rows("SELECT TotalIncidents FROM dbo.BssBatteryThermalState WHERE BatteryId=@b", ("@b", existing.BatteryId)).SingleOrDefault();
                 int total = stateRow != null ? Convert.ToInt32(stateRow["TotalIncidents"]) : existing.IncidentCount;
-                db.Exec("UPDATE dbo.BssBatteryThermalState SET RequiresAdmin=1,EmergencyShutdown=1 WHERE BatteryId=@b", ("@b", existing.BatteryId));
+                db.Exec("UPDATE dbo.BssBatteryThermalState SET RequiresAdmin=1,PermanentLock=1,EmergencyShutdown=1 WHERE BatteryId=@b", ("@b", existing.BatteryId));
                 if (!existing.EmergencyCutoff && db.Scalar("SELECT OBJECT_ID('dbo.BssBatteryThermalEvents')") != null)
                     db.Exec("INSERT dbo.BssBatteryThermalEvents(BatteryId,StationId,SlotNumber,EventType,StreakCount,TotalCount,RequiresAdmin,OccurredAt) VALUES(@b,@s,@n,'RunawayOrSmoke',@c,@t,1,@now)",
                         ("@b", existing.BatteryId), ("@s", station), ("@n", t.SlotNumber), ("@c", existing.IncidentCount), ("@t", total), ("@now", now));
@@ -164,7 +168,7 @@ public sealed partial class BssEngine
 
     void HandleStationEmergency(Db db, DeviceMessage m)
     {
-        var emergencySlots = m.Slots.Where(t => t.IsSmokeDetected || t.IsThermalRunaway).ToArray();
+        var emergencySlots = m.Slots.Where(t => t.IsSmokeDetected || t.IsThermalRunaway || t.EmergencyLatched).ToArray();
         bool eventEmergency = m.Event is "SMOKE_ALARM" or "THERMAL_RUNAWAY";
         if (emergencySlots.Length == 0 && !eventEmergency) return;
 
@@ -216,7 +220,10 @@ public sealed partial class BssEngine
         }
 
         db.Exec("UPDATE dbo.TramPin SET TrangThaiHoatDong=N'TamDung' WHERE MaTram=@s; UPDATE dbo.NganTu SET KhoaBaoTri=1 WHERE MaTram=@s; UPDATE p SET DongDien=0 FROM dbo.Pin p JOIN dbo.NganTu n ON n.MaPinHienTai=p.MaPin WHERE n.MaTram=@s", ("@s", m.StationId));
-        bool hasCutoff = Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssCommands WHERE StationId=@s AND Status IN ('Pending','Sent') AND JSON_VALUE(Payload,'$.command')='CUT_OFF'", ("@s", m.StationId))) > 0;
+        bool hasCutoff = Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssCommands WHERE StationId=@s AND Status IN ('Pending','Sent','Unconfirmed') AND JSON_VALUE(Payload,'$.command')='CUT_OFF'", ("@s", m.StationId))) > 0;
+        // A retained alarm must not enqueue another cutoff every second after a safe ACK.
+        if (!hasCutoff && m.Slots.Length > 0 && m.Slots.All(t => !t.IsDoorOpen && t.IsLocked && t.Current == 0))
+            hasCutoff = Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssCommands WHERE StationId=@s AND Status='Completed' AND JSON_VALUE(Payload,'$.command')='CUT_OFF'", ("@s", m.StationId))) > 0;
         if (!hasCutoff)
         {
             var cutoff = Queue(db, m.StationId, "CUT_OFF");
@@ -246,7 +253,7 @@ public sealed partial class BssEngine
             if (resetStreak)
                 db.Exec("UPDATE dbo.BssBatteryThermalState SET IncidentCount=0,RequiresAdmin=0,EmergencyShutdown=0,LastClearedAt=@now,LastAdminResetAt=@now WHERE BatteryId=@b", ("@now", now), ("@b", cooldown.BatteryId));
             else if (isReplace)
-                db.Exec("UPDATE dbo.BssBatteryThermalState SET EmergencyShutdown=0,LastClearedAt=@now WHERE BatteryId=@b", ("@now", now), ("@b", cooldown.BatteryId));
+                db.Exec("UPDATE dbo.BssBatteryThermalState SET PermanentLock=CASE WHEN EmergencyShutdown=1 THEN 1 ELSE PermanentLock END,EmergencyShutdown=0,LastClearedAt=@now WHERE BatteryId=@b", ("@now", now), ("@b", cooldown.BatteryId));
             else
                 db.Exec("UPDATE dbo.BssBatteryThermalState SET RequiresAdmin=@req,EmergencyShutdown=0,LastClearedAt=@now WHERE BatteryId=@b", ("@req", updatedReq), ("@now", now), ("@b", cooldown.BatteryId));
 

@@ -74,15 +74,15 @@
         <Border Grid.Row="4" Style="{StaticResource CardBorderStyle}" Padding="14" Margin="0,0,0,14">
             <StackPanel>
                 <Grid Margin="0,0,0,6">
-                    <TextBlock Text="Biên bản kiểm tra hiện trường (bắt buộc tối thiểu 10 ký tự khi RESET_ALARM) *"
+                    <TextBlock Text="Biên bản gồm Nguyên nhân, Thao tác, Kết quả *"
                                FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <TextBlock x:Name="lblReportCharCount" Text="0 / 10+ ký tự" HorizontalAlignment="Right"
+                    <TextBlock x:Name="lblReportCharCount" Text="Cần đủ ba mục" HorizontalAlignment="Right"
                                FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </Grid>
                 <TextBox x:Name="txtInspectionReport" Style="{StaticResource ModernTextBoxStyle}"
                          Height="68" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                          TextChanged="TxtInspectionReport_TextChanged"/>
-                <TextBlock Text="Ví dụ: Đã kiểm tra thực tế ngăn tủ, đầu nối sạch, pin hết phồng, nhiệt độ ổn định dưới 35°C."
+                <TextBlock Text="Mỗi mục ít nhất 5 ký tự. Nút xác nhận mở biểu mẫu nếu biên bản chưa đầy đủ."
                            FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
             </StackPanel>
         </Border>

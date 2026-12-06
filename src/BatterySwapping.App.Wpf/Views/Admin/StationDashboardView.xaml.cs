@@ -540,7 +540,12 @@ namespace BatterySwapping.App.Views.Admin
             var station=_currentStationId;
             if(MessageBox.Show($"Yêu cầu kiểm tra an toàn và khôi phục trạm {station}?","Khôi phục trạm",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             var button=(Button)sender;button.IsEnabled=false;
-            try{await BssApi.Command(station,"RESTORE_STATION");RefreshData();}catch(Exception ex){BssApi.Error(ex);}finally{button.IsEnabled=true;}
+            try{
+                var inspection=new Dialogs.SafetyInspectionDialog("Kiểm tra trước khôi phục trạm"){Owner=Window.GetWindow(this)};
+                if(inspection.ShowDialog()!=true)return;
+                await BssApi.Command(station,"RESTORE_STATION",inspectionReport:inspection.Report);
+                MessageBox.Show("Thiết bị đã xác nhận khôi phục trạm.");RefreshData();
+            }catch(Exception ex){BssApi.Error(ex);}finally{button.IsEnabled=true;}
         }
     }
 }

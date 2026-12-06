@@ -68,8 +68,8 @@ public sealed partial class BssEngine
                     Require(!permanentLock, "Pin đã khóa vĩnh viễn do quá nhiệt lặp lại quá giới hạn; bắt buộc thay thu hồi vào Quarantine bằng REPLACE_BATTERY.");
                     Require(admin, "Lần quá nhiệt thứ 3 hoặc báo động khẩn cần admin xác nhận an toàn.");
                     string report = !string.IsNullOrWhiteSpace(r.InspectionReport) ? r.InspectionReport.Trim() : (r.Note ?? string.Empty).Trim();
-                    Require(report.Length >= 10 && !string.Equals(report, LegacyGenericInspectionNote, StringComparison.OrdinalIgnoreCase),
-                        "Vui lòng nhập biên bản kiểm tra hiện trường (>= 10 ký tự) trước khi Admin xác nhận reset.");
+                    Require(SafetyInspection.IsComplete(report),
+                        "Biên bản cần đủ Nguyên nhân, Thao tác và Kết quả (mỗi mục ít nhất 5 ký tự).");
                 }
                 else
                 {
@@ -81,6 +81,7 @@ public sealed partial class BssEngine
         }
         else if (thermal != null)
         {
+            if(thermal.EmergencyCutoff)Require(SafetyInspection.IsComplete(r.InspectionReport ?? r.Note),"Thay thu hồi sau sự cố khẩn cần biên bản Nguyên nhân, Thao tác và Kết quả.");
             Require(permanentLock, "Ngăn còn cách ly làm mát; xác nhận reset an toàn trước khi thay pin.");
             RequireCooldownElapsed(db, r.StationId, r.SlotNumber);
             Require(thermal.StableUnder35Since != null && CooldownNow >= thermal.StableUnder35Since.Value.AddSeconds(StableUnder35Seconds),

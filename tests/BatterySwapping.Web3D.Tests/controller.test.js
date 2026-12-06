@@ -181,6 +181,18 @@ const smokeBefore=smokeStarts.length;
 runSlot.temperature=40;visuals(st.id,runSlot);
 assert(smokeStarts.length>smokeBefore,'isSmokeDetected keeps smoke active');
 
+// Source suppression does not reset safety, and station cutoff remains latched.
+const sourceTemperature=runSlot.temperature,sourceDeadline=runSlot.cooldownUntil;
+assert.equal(Bms.suppressEmergency(runSlot),true);
+assert.equal(runSlot.temperature,sourceTemperature);
+assert.equal(runSlot.cooldownUntil,sourceDeadline);
+updateSafety(st);
+assert.equal(st.cutOffLatched,true,'source suppression cannot restore station');
+assert.equal(runSlot.permanentLock,true,'smoke requires recall even on first incident');
+handleCommand({stationId:st.id,commandId:'smoke-reset',command:'RESET_ALARM',slotNumber:runSlot.id,batteryId:runSlot.batteryId});
+assert(sent.some(x=>x[3]?.commandId==='smoke-reset'&&!x[3].success),'RESET_ALARM cannot rehabilitate smoke-exposed battery');
+st.cutOffLatched=false;
+
 // 4. PermanentLock synced from backend snapshot blocks RESET_ALARM and allows REPLACE_BATTERY after cooldown+10s
 const permSlot={id:1,batteryId:'PERM',hasBattery:true,soc:50,soh:90,temperature:60,voltage:72,current:0};
 st.slots=[permSlot];st.commands={};

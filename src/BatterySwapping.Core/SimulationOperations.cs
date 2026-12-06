@@ -35,6 +35,8 @@ public sealed class SimulationOperations(SqlStore store)
         var stationState = db.Scalar("SELECT TrangThaiHoatDong FROM dbo.TramPin WHERE MaTram=@s", ("@s", station)) as string;
         Require(stationState != null, "Không tìm thấy trạm.", 404);
         bool isolated = stationState != "HoatDong";
+        if(db.Scalar("SELECT OBJECT_ID('dbo.BssBatteryThermalState')")!=null)
+            Require(Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssBatteryThermalState t JOIN dbo.NganTu n ON n.MaPinHienTai=t.BatteryId WHERE n.MaTram=@s AND (t.PermanentLock=1 OR t.EmergencyShutdown=1 OR t.TotalIncidents>=7)",("@s",station)))==0,"Pin trong tủ thuộc diện thu hồi; reset giả lập không được xóa khóa vĩnh viễn.");
         Require(db.Scalar("SELECT TOP 1 Id FROM dbo.BssSessions WHERE StationId=@s AND Active=1", ("@s", station)) == null, "Trạm còn phiên đổi pin đang hoạt động.");
         Require(db.Scalar("SELECT TOP 1 l.Resource FROM dbo.BssMaintenanceLocks l JOIN dbo.BssMaintenance m ON m.Id=l.MaintenanceId WHERE m.StationId=@s OR l.Resource LIKE 'slot:'+@s+':%' OR l.Resource IN(SELECT 'pin:'+MaPinHienTai FROM dbo.NganTu WHERE MaTram=@s)", ("@s", station)) == null, "Trạm còn phiếu bảo trì chưa kết thúc.");
         Require(db.Scalar("SELECT TOP 1 Id FROM dbo.BssCommands WHERE StationId=@s AND Status IN('Pending','Sent','Unconfirmed') AND ISNULL(JSON_VALUE(Payload,'$.command'),'')<>'QUERY_STATUS'", ("@s", station)) == null, "Trạm còn lệnh điều khiển chưa đối soát.");
@@ -58,10 +60,12 @@ public sealed class SimulationOperations(SqlStore store)
                 .ToList();
             foreach (var bat in thermalBatteries)
             {
-                var stateRow = db.Rows("SELECT TotalIncidents FROM dbo.BssBatteryThermalState WHERE BatteryId=@b", ("@b", bat)).SingleOrDefault();
+                var stateRow = db.Rows("SELECT * FROM dbo.BssBatteryThermalState WHERE BatteryId=@b", ("@b", bat)).SingleOrDefault();
                 if (stateRow != null)
                 {
                     int total = Convert.ToInt32(stateRow["TotalIncidents"]);
+                    bool retainedRecall=total>=7 || (stateRow.TryGetValue("PermanentLock",out var pl) && Convert.ToBoolean(pl)) || (stateRow.TryGetValue("EmergencyShutdown",out var es) && Convert.ToBoolean(es));
+                    if(retainedRecall)continue; // Historical pin removed from cabinet must retain its recall too.
                     db.Exec("UPDATE dbo.BssBatteryThermalState SET IncidentCount=0,RequiresAdmin=0,LastClearedAt=SYSDATETIMEOFFSET() WHERE BatteryId=@b", ("@b", bat));
                     if (db.Scalar("SELECT COL_LENGTH('dbo.BssBatteryThermalState','PermanentLock')") != null)
                         db.Exec("UPDATE dbo.BssBatteryThermalState SET PermanentLock=0,EmergencyShutdown=0 WHERE BatteryId=@b", ("@b", bat));

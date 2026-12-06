@@ -57,6 +57,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         var r=db.Rows("SELECT * FROM dbo.BssDevices WHERE StationId=@s",("@s",request.StationId)).SingleOrDefault();
         Require(r==null || (string)r["ClientId"]! == request.ClientId || (DateTimeOffset)r["LastSeen"]! < DateTimeOffset.UtcNow.AddSeconds(-5),"Trạm đã có simulator đang hoạt động.");
         string lease=Guid.NewGuid().ToString("N");
+        db.Exec("UPDATE dbo.BssSlotCooldowns SET StableUnder35Since=NULL WHERE StationId=@s AND ClearedAt IS NULL",("@s",request.StationId));
         db.Exec("DELETE dbo.BssDevices WHERE StationId=@s; INSERT dbo.BssDevices(StationId,ClientId,LeaseId,LastSeen,Sequence) VALUES(@s,@c,@l,SYSDATETIMEOFFSET(),-1)",("@s",request.StationId),("@c",request.ClientId),("@l",lease));
         return new LeaseResponse(lease,request.StationId,DateTimeOffset.UtcNow.AddSeconds(5));
     });
@@ -112,7 +113,11 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         var c=new DeviceCommand {StationId=station,Command=name,SlotNumber=slot,BatteryId=battery,SessionId=session};
         db.Exec("INSERT dbo.BssCommands VALUES(@id,@s,@state,@p)",("@id",c.CommandId),("@s",station),("@state",c.Status),("@p",Serialize(c)));return c;
     }
-    public DeviceCommand RequestCommand(string station,CommandRequest request) => store.Write(db=>{
+    public DeviceCommand RequestCommand(string station,CommandRequest request,bool admin=false) => store.Write(db=>{
+        if(request.Command=="RESTORE_STATION" && Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.CanhBaoIoT WHERE MaTram=@s AND MucDoNghiemTrong=N'KhanCap' AND LoaiCanhBao LIKE N'%khói%'",("@s",station)))>0){
+            Require(admin,"Khôi phục trạm từng ngắt khẩn cần Admin xác nhận.");
+            Require(SafetyInspection.IsComplete(request.InspectionReport),"Biên bản cần đủ Nguyên nhân, Thao tác và Kết quả (mỗi mục ít nhất 5 ký tự).");
+        }
         Require(request.Command!="RESTORE_STATION" || !CoolingLocked(db,station),"Trạm còn ngăn đang khóa làm mát.");
         if(request.Command is "UNLOCK_SLOT" or "REPLACE_BATTERY" or "UNLOCK_MAINTENANCE")Require(!CoolingLocked(db,station,request.SlotNumber),"Ngăn đang khóa làm mát; cần xác nhận an toàn sau tối thiểu 5 phút.");
         Require(request.Command!="RESTORE_STATION" || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.CanhBaoIoT WHERE MaTram=@s AND DaXuLy=0",("@s",station)))==0,"Xử lý các cảnh báo đang mở trước khi khôi phục trạm.");
@@ -143,7 +148,9 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
                 Require(db.Scalar("SELECT MaPin FROM dbo.Pin WHERE MaPin=@p",("@p",request.BatteryId))==null,"Chỉ lắp pin mới chưa tồn tại trong hệ thống.");
             }
         }
-        return Queue(db,station,request.Command,request.SlotNumber,request.BatteryId);
+        var queued=Queue(db,station,request.Command,request.SlotNumber,request.BatteryId);
+        if(request.InspectionReport!=null){queued.Note=request.InspectionReport;Save(db,queued);}
+        return queued;
     });
     public SwapSession Resume(string id) => store.Write(db=>{
         var s=db.Payload<SwapSession>("BssSessions",id)??throw new DomainException("Không tìm thấy phiên.",404);
@@ -174,6 +181,9 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         Require(expected.SequenceEqual(m.Slots.Select(s=>s.SlotNumber).Order()),"Telemetry phải chứa đúng toàn bộ ngăn của trạm.");
         foreach(var t in m.Slots)
             Require(t.Soc is >=0 and <=100 && t.Soh is >=0 and <=100 && t.Temperature is >=-30 and <=150 && t.Voltage is >=0 and <=120 && t.Current is >=0 and <=100,"Thông số BMS ngoài giới hạn.");
+        // A telemetry gap is not evidence of continuous safe temperature.
+        if ((DateTimeOffset)d!["LastSeen"]! < DateTimeOffset.UtcNow.AddSeconds(-5))
+            db.Exec("UPDATE dbo.BssSlotCooldowns SET StableUnder35Since=NULL WHERE StationId=@s AND ClearedAt IS NULL", ("@s",m.StationId));
         db.Exec("INSERT dbo.BssMessages(Id) VALUES(@id); UPDATE dbo.BssDevices SET LastSeen=SYSDATETIMEOFFSET(),Sequence=@q WHERE StationId=@s",("@id",m.MessageId),("@q",m.Sequence),("@s",m.StationId));
         foreach(var t in m.Slots)
         {

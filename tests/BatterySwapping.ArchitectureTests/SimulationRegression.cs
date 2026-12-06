@@ -8,7 +8,7 @@ internal static class SimulationRegression
     {
         // Never target the running application's database or its assets.
         var store = new SqlStore(@"Server=.\SQLEXPRESS;Database=BssArchitectureTests_20261121;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5;");
-        foreach (string script in new[] { "06_Runtime.sql", "07_Business.sql", "08_Maintenance.sql", "09_Cooldowns.sql", "10_AutoThermal.sql", "11_ThirdThermal.sql", "12_BatteryThermalIncidents.sql" })
+        foreach (string script in new[] { "06_Runtime.sql", "07_Business.sql", "08_Maintenance.sql", "09_Cooldowns.sql", "10_AutoThermal.sql", "11_ThirdThermal.sql", "12_BatteryThermalIncidents.sql", "14_ThermalSafetyV2.sql" })
             store.Migrate(File.ReadAllText(Path.Combine("Database", script)));
         string suffix = Guid.NewGuid().ToString("N")[..10], station = "SIM-" + suffix;
         string[] pins = Enumerable.Range(1, 5).Select(n => "SP" + n + "-" + suffix).ToArray();

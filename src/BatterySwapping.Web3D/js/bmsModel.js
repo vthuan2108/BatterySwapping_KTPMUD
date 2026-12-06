@@ -7,6 +7,11 @@ const BmsModel = (() => {
     if (!slot) return;
     const isActivelyHot = slot.temperature >= 55 || !!slot.isThermalRunaway || !!slot.isSmokeDetected;
     if (isActivelyHot) {
+      if (slot.isThermalRunaway || slot.isSmokeDetected) {
+        slot.permanentLock = true;
+        slot.emergencyCutoff = true;
+        slot.requiresAdmin = true;
+      }
       slot.cooldownStartedAt ||= now;
       slot.lastHotAt = now;
       slot.cooldownUntil = Math.max(slot.cooldownUntil || 0, now + minimumLockMs);
@@ -172,6 +177,16 @@ const BmsModel = (() => {
     slot.voltage = 67.2 + 12.8 * (slot.soc / 100) + slot.current * 0.04;
   }
 
-  return { step, protect, locked, hardFault, ready, clear, minimumLockMs, stableUnder35Ms };
+  function suppressEmergency(slot) {
+    if (!slot || !(slot.isThermalRunaway || slot.isSmokeDetected)) return false;
+    protect(slot);
+    slot.isThermalRunaway = false;
+    slot.isSmokeDetected = false;
+    slot.stableUnder35Since = null;
+    // Only remove the simulated heat source. Keep temperature, isolation and recall.
+    slot.isCooling = true;
+    return true;
+  }
+  return { step, protect, locked, hardFault, ready, clear, suppressEmergency, minimumLockMs, stableUnder35Ms };
 })();
 if (typeof module !== "undefined") module.exports = BmsModel;

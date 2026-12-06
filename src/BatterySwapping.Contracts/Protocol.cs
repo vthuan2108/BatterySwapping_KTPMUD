@@ -9,7 +9,7 @@ public record LeaseResponse(string LeaseId, string StationId, DateTimeOffset Exp
 public record MoneyRequest(int CustomerId, decimal Amount, string Method);
 public record SelfTopupRequest(decimal Amount,string RequestId);
 public record MaintenanceRequest(string? NewBatteryId, string Note);
-public record CommandRequest(string Command, int? SlotNumber = null, string? BatteryId = null);
+public record CommandRequest(string Command, int? SlotNumber = null, string? BatteryId = null, string? InspectionReport = null);
 public record KioskAuthRequest(string Identifier);
 public record KioskScanRequest(string Method, string Code);
 public record SwapEventRequest(string Event);
@@ -52,7 +52,7 @@ public class DeviceCommand
 }
 public record SlotTelemetry(int SlotNumber, string? BatteryId, decimal Soc, decimal Soh,
     decimal Temperature, decimal Voltage, decimal Current, bool IsCharging, bool IsDoorOpen, bool IsLocked,
-    bool IsOverheated = false, bool IsSmokeDetected = false, bool IsThermalRunaway = false);
+    bool IsOverheated = false, bool IsSmokeDetected = false, bool IsThermalRunaway = false, bool EmergencyLatched = false);
 public record DeviceMessage(int SchemaVersion, string StationId, string LeaseId, string MessageId,
     long Sequence, DateTimeOffset Timestamp, string? Event, string? CommandId, string? SessionId,
     int? SlotNumber, string? BatteryId, bool Success, SlotTelemetry[] Slots);

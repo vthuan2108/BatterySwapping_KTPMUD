@@ -390,6 +390,8 @@ const SimulatorController = (() => {
     );
   }
   function updateSafety(st) {
+    if(st.slots.some(s=>s.isThermalRunaway || s.isSmokeDetected || s.emergencyCutoff))st.cutOffLatched=true;
+    if(st.cutOffLatched)for(const slot of st.slots)Object.assign(slot,{isLocked:true,isDoorOpen:false,isEjected:false,current:0,isCharging:false});
     for(const slot of st.slots) BmsModel.protect(slot);
     for(const command of Object.values(st.commands)){
       if(!command.waitingForCooling)continue;
@@ -485,7 +487,7 @@ const SimulatorController = (() => {
       if (slot.permanentLock) {
         if (slot.cooldownUntil && nowMs < slot.cooldownUntil) {
           const rem = Math.ceil((slot.cooldownUntil - nowMs) / 1000);
-          return `⛔ KHÓA VĨNH VIỄN (quá nhiệt ≥7 lần) — còn ${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")} cách ly, bắt buộc thay thu hồi`;
+          return `⛔ KHÓA VĨNH VIỄN (khẩn hoặc tổng ≥7 đợt) — còn ${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")} cách ly, bắt buộc thay thu hồi`;
         }
         if (slot.temperature >= 35) return "⛔ KHÓA VĨNH VIỄN — đang làm mát <35°C để thay thu hồi";
         if (stableSec < 10) return `⛔ KHÓA VĨNH VIỄN — ổn định <35°C (${stableSec}s/10s), bắt buộc REPLACE_BATTERY`;
@@ -784,6 +786,8 @@ const SimulatorController = (() => {
         : "❄️ Bật làm mát";
     }
     const runawayBtn = $("runaway");
+    const suppressBtn = $("suppress-emergency");
+    if(suppressBtn)suppressBtn.disabled=st.resetting || !st.leased || !(s.isThermalRunaway || s.isSmokeDetected);
     if (runawayBtn) {
       const activeRunaway = !!(s.isThermalRunaway || s.isSmokeDetected);
       runawayBtn.disabled = st.resetting || !st.leased || !s.hasBattery || activeRunaway;
@@ -1019,10 +1023,6 @@ const SimulatorController = (() => {
       case "RESET_ALARM":
         success = !!s && s.hasBattery && !s.permanentLock && (!c.batteryId || c.batteryId === s.batteryId) && (c.command !== "AUTO_RESET_ALARM" || !BmsModel.hardFault(s));
         if (success) {
-          if (c.command === "RESET_ALARM" && (s.isThermalRunaway || s.isSmokeDetected)) {
-            s.isThermalRunaway = false;
-            s.isSmokeDetected = false;
-          }
           s.isCooling = true; s.isLocked = true; s.isDoorOpen = false; s.isEjected = false; s.current = 0;
           waitingForCooling = true;
         }
@@ -1543,7 +1543,10 @@ const SimulatorController = (() => {
     for(const id of STATION_IDS){
       const st=stationData[id];
       if(!st.leased || st.resetting)continue;
-      for(const slot of st.slots){BmsModel.step(slot,elapsed,scale);visuals(id,slot);}
+      for(const slot of st.slots){
+        if(elapsed>5 || !MqttSync.connected())slot.stableUnder35Since=null;
+        BmsModel.step(slot,elapsed,scale);visuals(id,slot);
+      }
       updateSafety(st);flush(id);
     }
     simSeconds+=elapsed*scale;
@@ -1948,7 +1951,7 @@ const SimulatorController = (() => {
         s.isCooling = true;
         if (s.isThermalRunaway || s.isSmokeDetected) {
           notice(
-            `🔥 Ngăn #${s.id} đang thoát nhiệt & khói (tự sinh nhiệt). Nút làm mát không thể tắt báo động khẩn — cần xử lý khẩn cấp / thay thu hồi pin hoặc Admin Reset.`
+            `Ngăn #${s.id} đang tự sinh nhiệt. Dùng nút giả lập xử lý nguồn sự cố, chờ nguội và đủ cách ly rồi thay thu hồi; không reset để dùng lại pin.`
           );
         } else if (BmsModel.hardFault(s)) {
           notice(
@@ -1998,6 +2001,7 @@ const SimulatorController = (() => {
         s.emergencyCutoff = true;
         s.temperature = Math.max(s.temperature, 62);
         BmsModel.protect(s);
+        updateSafety(st);
         MqttSync.publish(activeStationId, "alerts", st.slots, {
           event: "THERMAL_RUNAWAY",
           slotNumber: s.id,
@@ -2011,6 +2015,16 @@ const SimulatorController = (() => {
         );
       };
     }
+
+    const suppressEl = $("suppress-emergency");
+    if (suppressEl) suppressEl.onclick = () => {
+      const st=stationData[activeStationId];
+      if(!st || !st.leased || st.resetting)return;
+      const slot=st.slots.find(t=>t.id===st.selectedSlot);
+      if(!BmsModel.suppressEmergency(slot))return;
+      persist(activeStationId);flush(activeStationId);visuals(activeStationId,slot);render();
+      notice("Đã dừng nguồn nhiệt và khói GIẢ LẬP. Nhiệt độ sẽ giảm theo mô hình; vẫn khóa cách ly và bắt buộc thay thu hồi pin. Trạm chưa được khôi phục.");
+    };
 
     if (token) {
       try {

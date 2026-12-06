@@ -182,6 +182,11 @@ namespace BatterySwapping.App.Views.Dialogs
             }
 
             string rawNote = txtNote?.Text?.Trim() ?? string.Empty;
+            if(_requiresAdminThermalReset && !SafetyInspection.IsComplete(rawNote)){
+                var inspection=new SafetyInspectionDialog("Biên bản phục hồi nhiệt"){Owner=this};
+                if(inspection.ShowDialog()!=true)return;
+                rawNote=inspection.Report;txtNote!.Text=rawNote;
+            }
             if (_requiresAdminThermalReset && rawNote.Length < 10)
             {
                 MessageBox.Show("Ngăn đang yêu cầu Admin xác nhận reset quá nhiệt: vui lòng nhập ghi chú / biên bản kiểm tra hiện trường tối thiểu 10 ký tự.",
@@ -233,6 +238,11 @@ namespace BatterySwapping.App.Views.Dialogs
 
             string technicianName = AuthService.CurrentUser?.HoTen ?? "Kỹ thuật viên Trạm";
             string note = txtNote?.Text?.Trim() ?? "Thay thế bằng pin kho đã đăng ký";
+            if(_permanentLock){
+                var inspection=new SafetyInspectionDialog("Biên bản thay thu hồi pin"){Owner=this};
+                if(inspection.ShowDialog()!=true)return;
+                note=inspection.Report;
+            }
 
             if (MessageBox.Show($"XÁC NHẬN THAY THẾ PIN:\n\n" +
                                 $"• Thu hồi viên pin cũ: {_pin.MaPin}\n" +

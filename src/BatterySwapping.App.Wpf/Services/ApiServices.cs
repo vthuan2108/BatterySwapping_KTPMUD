@@ -13,9 +13,9 @@ public static class BssApi
     public static string Url {get;private set;}="http://127.0.0.1:5080";
     public static void Configure(string url){if(url.TrimEnd('/')==Url)return;var uri=new Uri(url);if(!uri.IsLoopback)throw new InvalidOperationException("Chỉ sử dụng backend cục bộ.");Client.Dispose();Client=new ApiClient(url);Url=url.TrimEnd('/');}
     public static object Body(object value)=>value.GetType().GetProperties().Where(p=>p.CanRead&&(p.PropertyType.IsValueType||p.PropertyType==typeof(string))).ToDictionary(p=>p.Name,p=>p.GetValue(value));
-    public static async Task Command(string station,string command,int? slot=null,string? battery=null)
+    public static async Task Command(string station,string command,int? slot=null,string? battery=null,string? inspectionReport=null)
     {
-        var c=await Client.Post<DeviceCommand>($"stations/{station}/commands",new CommandRequest(command,slot,battery));
+        var c=await Client.Post<DeviceCommand>($"stations/{station}/commands",new CommandRequest(command,slot,battery,inspectionReport));
         var until=DateTime.UtcNow.AddSeconds(12);
         while(DateTime.UtcNow<until){await Task.Delay(300);c=await Client.Get<DeviceCommand>($"commands/{c.CommandId}");if(c.Status=="Completed")return;if(c.Status is "Failed" or "Cancelled" or "Unconfirmed")throw new InvalidOperationException($"Lệnh {c.CommandId}: {c.Status}. Cần kiểm tra trạng thái thiết bị.");}
         throw new InvalidOperationException($"Chưa nhận xác nhận thiết bị cho lệnh {c.CommandId}. Không gửi lại thao tác tự động.");

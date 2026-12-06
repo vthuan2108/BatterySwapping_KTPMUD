@@ -115,7 +115,7 @@ namespace BatterySwapping.App.Views.Dialogs
                 ? "Đã đủ 5 phút"
                 : $"Còn {remainingCooldown / 60:00}:{remainingCooldown % 60:00} ({remainingCooldown}s)";
 
-            bool tempUnder35 = !temp.HasValue || temp.Value < 35.0m;
+            bool tempUnder35 = temp.HasValue && temp.Value < 35.0m;
             int stableElapsedSeconds = cooldown.StableUnder35Since.HasValue
                 ? Math.Max(0, (int)Math.Floor((now - cooldown.StableUnder35Since.Value).TotalSeconds))
                 : 0;
@@ -222,8 +222,9 @@ namespace BatterySwapping.App.Views.Dialogs
         private void TxtInspectionReport_TextChanged(object sender, TextChangedEventArgs e)
         {
             int len = txtInspectionReport.Text?.Trim().Length ?? 0;
-            lblReportCharCount.Text = len >= 10 ? $"{len} ký tự (Đạt)" : $"{len} / 10+ ký tự";
-            lblReportCharCount.Foreground = len >= 10
+            bool complete=SafetyInspection.IsComplete(txtInspectionReport.Text);
+            lblReportCharCount.Text = complete ? $"{len} ký tự (Đủ ba mục)" : "Cần đủ ba mục";
+            lblReportCharCount.Foreground = complete
                 ? new SolidColorBrush(Color.FromRgb(21, 128, 61))
                 : new SolidColorBrush(Color.FromRgb(180, 83, 9));
         }
@@ -243,12 +244,11 @@ namespace BatterySwapping.App.Views.Dialogs
             }
 
             string report = txtInspectionReport.Text?.Trim() ?? string.Empty;
-            if (report.Length < 10)
+            if (!SafetyInspection.IsComplete(report))
             {
-                MessageBox.Show("Vui lòng nhập Biên bản kiểm tra hiện trường tối thiểu 10 ký tự trước khi xác nhận RESET_ALARM.",
-                    "Thiếu biên bản kiểm tra", MessageBoxButton.OK, MessageBoxImage.Warning);
-                txtInspectionReport.Focus();
-                return;
+                var inspection=new SafetyInspectionDialog("Biên bản phục hồi nhiệt"){Owner=this};
+                if(inspection.ShowDialog()!=true)return;
+                report=inspection.Report;txtInspectionReport.Text=report;
             }
 
             SelectedSlotNumber = item.SlotNumber;

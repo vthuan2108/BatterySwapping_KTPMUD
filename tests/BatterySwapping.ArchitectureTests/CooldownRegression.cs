@@ -22,7 +22,7 @@ internal static class CooldownRegression
             engine.Receive(new DeviceMessage(1, station, lease, Guid.NewGuid().ToString("N"), ++sequence, DateTimeOffset.UtcNow, ev ?? (command == null ? null : "ACK"), command, null, slot, battery, true, slots));
         }
         MaintenanceOrder Reset(bool admin = false, int slot = 1, string note = "Cooldown regression kiểm tra hiện trường", string? report = "Biên bản kiểm tra an toàn thực tế đạt chuẩn.")
-            => engine.CreateMaintenance(new MaintenanceOrderRequest(station, slot, "RESET_ALARM", null, note, Guid.NewGuid().ToString(), report), 1, admin);
+            => engine.CreateMaintenance(new MaintenanceOrderRequest(station, slot, "RESET_ALARM", null, note, Guid.NewGuid().ToString(), report?.Length>=10 ? $"Nguyên nhân: Nhiệt tăng lặp lại\nThao tác: {report}\nKết quả: Số đo đã được kiểm tra" : report), 1, admin);
         SlotCooldown Cooldown(int slot = 1) => engine.Cooldowns(station).Single(c => c.SlotNumber == slot);
         DeviceCommand[] Automatic() => engine.Commands(station).Where(c => c.Command == "AUTO_RESET_ALARM").ToArray();
         bool Locked(int slot = 1) => store.Read(db => Convert.ToBoolean(db.Scalar("SELECT KhoaBaoTri FROM dbo.NganTu WHERE MaTram=@s AND SoThuTu=@n", ("@s", station), ("@n", slot))));
@@ -120,6 +120,10 @@ internal static class CooldownRegression
                 Check(Automatic().Length == incident - 1 && Cooldown().StableUnder35Since == clock.GetUtcNow(), $"episode {incident} single <35C reading does not immediately queue automatic recovery");
                 if (incident == 1)
                 {
+                    clock.Advance(TimeSpan.FromSeconds(11));
+                    store.Write(db=>db.Exec("UPDATE dbo.BssDevices SET LastSeen=DATEADD(second,-6,SYSDATETIMEOFFSET()) WHERE StationId=@s",("@s",station)));
+                    Send();engine.Tick();
+                    Check(Cooldown().StableUnder35Since==clock.GetUtcNow() && Automatic().Length==0,"telemetry gap restarts continuous stability instead of counting unobserved time");
                     clock.Advance(TimeSpan.FromSeconds(5));
                     slots[0] = slots[0] with { Temperature = 36, IsLocked = true }; Send();
                     Check(Cooldown().StableUnder35Since == null, "spike to 36C resets StableUnder35Since timer");
@@ -287,22 +291,37 @@ internal static class CooldownRegression
             Check(engine.Commands(station).Single(c => c.CommandId == cutoffCmd.CommandId).Status == "Completed",
                 "auto-queued CUT_OFF executes and completes cleanly");
 
-            // Recovery from emergency shutdown requires 5m + 10s <35C + Admin RESET_ALARM, and clears EmergencyCutoff/EmergencyShutdown.
+            // A retained emergency can cool, but remains subject to mandatory replacement.
             clock.Set(emergencyCooldown.UnlockAfter);
-            slots[1] = slots[1] with { Temperature = 29, IsSmokeDetected = false, IsThermalRunaway = false, IsLocked = true };
+            slots[1] = slots[1] with { Temperature = 29, IsSmokeDetected = false, IsThermalRunaway = false, IsLocked = true, EmergencyLatched = true };
             Send();
+            Check(engine.Commands(station).Count(c=>c.Command=="CUT_OFF")==1,"retained emergency does not flood completed safe cutoff commands");
+            Check(Cooldown(2).UnlockAfter==emergencyCooldown.UnlockAfter,"retained emergency without active heat does not extend cooling deadline");
             clock.Advance(TimeSpan.FromSeconds(10)); Send();
             int autoBeforeEmergency = Automatic().Length;
             engine.Tick();
             Check(Automatic().Length == autoBeforeEmergency, "emergency cooldown never queues automatic reset");
             Denied(() => Reset(false, slot: 2), "emergency cooldown rejects technician reset");
-            var emergencyAdminReset = Reset(true, slot: 2, note: "Admin xử lý sau sự cố khói", report: "Đã kiểm tra khói, dập tắt nguy cơ và xác nhận an toàn toàn phần.");
-            var emergencyResetCmd = Claim(emergencyAdminReset.CommandId);
-            Check(emergencyResetCmd.PreserveStationLock, "emergency Admin reset preserves station TamDung lock until station restore");
-            slots[1] = slots[1] with { Temperature = 29, IsLocked = true, IsDoorOpen = false };
-            Send(emergencyAdminReset.CommandId);
-            Check(!Cooldown(2).EmergencyCutoff && !engine.ThermalStates().Single(x => x.BatteryId == repPin).EmergencyShutdown && Cooldown(2).ClearedAt == clock.GetUtcNow(),
-                "Admin reset clears EmergencyCutoff and EmergencyShutdown after safe ACK");
+            Denied(()=>Reset(true,slot:2),"smoke-exposed battery cannot be reset even by Admin");
+            Denied(()=>new SimulationOperations(store).Reset(station,new ResetSimulationRequest(Guid.NewGuid().ToString(),"cooldown-regression",lease)),"simulation reset cannot bypass emergency recall");
+            string cleanPin="CLEAN-"+suffix;
+            store.Write(db=>db.Exec("INSERT dbo.Pin(MaPin,LoaiPin,SoC,SoH,NhietDo,TrangThai) VALUES(@p,N'Lithium LFP 72V-30Ah',96,98,28,N'DaDay'); INSERT dbo.BssBatteryLocations VALUES(@p,'Warehouse')",("@p",cleanPin)));
+            string report="Nguyên nhân: Phát hiện khói giả lập\nThao tác: Dừng nguồn nhiệt và kiểm tra số đo\nKết quả: Đủ cách ly, nhiệt ổn định và sẵn sàng thu hồi";
+            var replacement=engine.CreateMaintenance(new MaintenanceOrderRequest(station,2,"REPLACE_BATTERY",cleanPin,report,Guid.NewGuid().ToString(),report),1,true);
+            Claim(replacement.CommandId);
+            slots[1]=new SlotTelemetry(2,cleanPin,96,98,28,73,0,false,false,true);
+            Send(replacement.CommandId);
+            Check(Cooldown(2).ClearedAt!=null && Locked(2) && engine.ThermalStates().Single(x=>x.BatteryId==repPin).PermanentLock,"emergency replacement keeps recalled battery permanently blocked and station locked");
+            Denied(()=>engine.RequestCommand(station,new CommandRequest("RESTORE_STATION",InspectionReport:report)),"technician cannot restore station with emergency history");
+            Denied(()=>engine.RequestCommand(station,new CommandRequest("RESTORE_STATION"),true),"Admin restore requires structured inspection report");
+            foreach(var alert in store.Read(db=>db.Rows("SELECT MaCB FROM dbo.CanhBaoIoT WHERE MaTram=@s AND DaXuLy=0",("@s",station))))
+                engine.ResolveAlert((int)alert["MaCB"]!,"Admin",report);
+            var restore=engine.RequestCommand(station,new CommandRequest("RESTORE_STATION",InspectionReport:report),true);
+            Claim(restore.CommandId);slots[0]=slots[0] with {IsLocked=false};slots[1]=slots[1] with {IsLocked=false};Send(restore.CommandId);
+            Check(!Locked(2) && engine.Commands(station).Single(x=>x.CommandId==restore.CommandId).Note==report,"station restores only after recall, alert resolution, Admin inspection and device ACK");
+            new SimulationOperations(store).Reset(station,new ResetSimulationRequest(Guid.NewGuid().ToString(),"cooldown-regression",lease));
+            Check(engine.ThermalStates().Single(x=>x.BatteryId==repPin).PermanentLock,"simulation reset after replacement preserves recall of removed historical battery");
+            store.Write(db=>db.Exec("UPDATE dbo.NganTu SET MaPinHienTai=NULL WHERE MaTram=@s AND SoThuTu=2; DELETE dbo.Pin WHERE MaPin=@p",("@s",station),("@p",cleanPin)));
 
             Console.WriteLine("RESULT cooldown regression passed without waiting or accelerating the production timer");
         }
