@@ -38,7 +38,7 @@ $fixture | Set-Content -LiteralPath $fixtureFile -Encoding utf8
 sqlcmd -S .\SQLEXPRESS -E -C -b -Q "IF DB_ID('BssArchitectureTests_20261121') IS NULL CREATE DATABASE BssArchitectureTests_20261121"
 sqlcmd -S .\SQLEXPRESS -E -C -b -I -f 65001 -i $fixtureFile
 if($LASTEXITCODE -ne 0){throw 'Dedicated fixture failed.'}
-foreach($project in @('src/BatterySwapping.Server','tests/BatterySwapping.Tests','tests/BatterySwapping.ArchitectureTests','tests/BatterySwapping.UiTests','src/BatterySwapping.App.Avalonia')){dotnet build $project -c CooldownCheck -v quiet;if($LASTEXITCODE -ne 0){throw 'Build failed.'}}
+foreach($project in @('src/BatterySwapping.Server','tests/BatterySwapping.Tests','tests/BatterySwapping.ArchitectureTests','tests/BatterySwapping.UiTests')){dotnet build $project -c CooldownCheck -v quiet;if($LASTEXITCODE -ne 0){throw 'Build failed.'}}
 if($LASTEXITCODE -ne 0){throw 'Build failed.'}
 $env:BSS_SETTINGS=$configFile
 $env:BSS_TEST_SETTINGS=$configFile

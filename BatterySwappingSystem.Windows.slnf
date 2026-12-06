@@ -3,7 +3,6 @@
     "path": "BatterySwappingSystem.sln",
     "projects": [
       "src\\BatterySwapping.ApiClient\\BatterySwapping.ApiClient.csproj",
-      "src\\BatterySwapping.App.Avalonia\\BatterySwapping.App.Avalonia.csproj",
       "src\\BatterySwapping.App.Wpf\\BatterySwapping.App.Wpf.csproj",
       "src\\BatterySwapping.Contracts\\BatterySwapping.Contracts.csproj",
       "src\\BatterySwapping.Core\\BatterySwapping.Core.csproj",

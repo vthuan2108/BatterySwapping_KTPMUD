@@ -2,7 +2,7 @@
 
 Đồ án **Hệ thống quản lý mạng lưới tủ đổi pin tự động cho xe máy điện**, học phần Kỹ thuật Phần mềm Ứng dụng (KTPMUD).
 
-Hệ thống gồm ứng dụng quản lý WPF trên Windows, giao diện Avalonia để thử nghiệm trên Ubuntu, backend ASP.NET Core, SQL Server và mô phỏng tủ pin Web3D qua MQTT.
+Hệ thống gồm ứng dụng quản lý WPF trên Windows, backend ASP.NET Core, SQL Server và mô phỏng tủ pin Web3D qua MQTT.
 
 ## 1. Chức năng
 
@@ -15,12 +15,12 @@ Hệ thống gồm ứng dụng quản lý WPF trên Windows, giao diện Avalon
 | BMS mô phỏng | Theo dõi SoC, SoH, điện áp, dòng và nhiệt độ; tốc độ ×1/×10/×60; tự ngắt sạc và khóa an toàn khi quá nhiệt. |
 | Backend | Đăng nhập và phân quyền; giữ chỗ ví/ngăn/pin; thu phí đổi pin một lần; lưu phiên, lệnh, cảnh báo và phục hồi trạng thái dang dở. |
 
-WPF và Avalonia dùng chung API; phạm vi giao diện và mức độ kiểm chứng của hai bản có thể khác nhau. QR/RFID mô phỏng chỉ đối chiếu hồ sơ đã đăng nhập, không cấp token hoặc tự tạo tài khoản. RFID/khóa/BMS phần cứng thật, thanh toán ngân hàng, SMS và máy in chưa được tích hợp. Nạp tiền và trừ phí sử dụng **ví nội bộ demo**; mô hình BMS chưa được hiệu chỉnh bằng pin thật.
+Desktop WPF gọi API của backend. QR/RFID mô phỏng chỉ đối chiếu hồ sơ đã đăng nhập, không cấp token hoặc tự tạo tài khoản. RFID/khóa/BMS phần cứng thật, thanh toán ngân hàng, SMS và máy in chưa được tích hợp. Nạp tiền và trừ phí sử dụng **ví nội bộ demo**; mô hình BMS chưa được hiệu chỉnh bằng pin thật.
 
 ## 2. Kiến trúc
 
 ```text
-WPF (Windows) / Avalonia (Ubuntu)
+WPF (Windows)
                   │ HTTP REST /api/v1
                   ▼
           ASP.NET Core Server ───── SQL Server
@@ -40,7 +40,6 @@ Backend phục vụ cả Web3D tại `http://127.0.0.1:5080/`. Desktop gọi bac
 BatterySwappingSystem/
 ├── src/                             # Mã ứng dụng và thư viện
 │   ├── BatterySwapping.App.Wpf/      # Giao diện Windows WPF
-│   ├── BatterySwapping.App.Avalonia/ # Giao diện đa nền tảng
 │   ├── BatterySwapping.ApiClient/    # Thư viện gọi HTTP API dùng chung
 │   ├── BatterySwapping.Contracts/    # DTO và hợp đồng API/MQTT
 │   ├── BatterySwapping.Core/         # Nghiệp vụ và truy cập SQL
@@ -57,7 +56,6 @@ BatterySwappingSystem/
 ├── scripts/                         # Chuẩn bị, chạy/dừng, kiểm thử
 ├── BatterySwappingSystem.sln         # Toàn bộ project
 ├── BatterySwappingSystem.Windows.slnf
-├── BatterySwappingSystem.Ubuntu.slnf
 ├── BatterySwappingSystem.slnLaunch   # Profile chạy Server + WPF trong VS
 ├── Start-BSS.bat
 ├── Stop-BSS.bat
@@ -79,7 +77,6 @@ BatterySwappingSystem/
 | PowerShell 7 (`pwsh`) | Chạy bộ script chuẩn bị và launcher Windows. |
 | Trình duyệt hỗ trợ WebGL | Chạy Web3D. |
 | Node.js | Chỉ cần khi chạy kiểm thử BMS JavaScript. |
-| Ubuntu có môi trường desktop | Chạy thử giao diện Avalonia; không chạy WPF. |
 
 Internet cần cho lần đầu tải SDK, Mosquitto và NuGet. Sau khi chuẩn bị đủ dependency, đường chạy demo Windows dùng các dịch vụ và asset cục bộ.
 
@@ -162,27 +159,7 @@ pwsh -File scripts/Stop-Local.ps1
 
 Lệnh dừng quản lý các tiến trình do launcher mở. Nếu chạy bằng Visual Studio, dừng phiên debug trong Visual Studio.
 
-## 6. Chạy thử Avalonia trên Ubuntu
-
-Filter Ubuntu bỏ các project WPF khỏi quá trình build:
-
-```bash
-dotnet restore BatterySwappingSystem.Ubuntu.slnf
-dotnet build BatterySwappingSystem.Ubuntu.slnf -c Release --no-restore
-dotnet run --project src/BatterySwapping.App.Avalonia -c Release --no-build
-```
-
-Các lệnh này mở giao diện Avalonia. Để đăng nhập và dùng nghiệp vụ, cần backend tại `http://127.0.0.1:5080` trên cùng máy. Giao diện hiện chỉ chấp nhận backend loopback; chưa hỗ trợ trỏ trực tiếp sang máy Windows khác trong LAN.
-
-Để chạy đầy đủ trên Ubuntu, cần tự chuẩn bị SQL Server có schema/dữ liệu tương ứng, broker Mosquitto với hai cổng và ACL như cấu hình Windows, cùng `.runtime/server.json` chứa connection string SQL và mật khẩu broker. Khi các dịch vụ đó đã sẵn sàng, chạy backend ở terminal riêng:
-
-```bash
-dotnet run --project src/BatterySwapping.Server -c Release --no-build
-```
-
-Sau đó mở Web3D và Avalonia. `Prepare-Local.ps1`, `Start-Local.ps1` và các file `.bat` hiện phục vụ đường chạy Windows; repository chưa có bộ cài/launcher tự động cho toàn hệ thống Ubuntu. Build filter Ubuntu đã được kiểm tra trên Windows; chưa kiểm chứng chạy thực tế trên Ubuntu.
-
-## 7. Tài khoản demo
+## 6. Tài khoản demo
 
 Có sẵn khi database đã nạp `Database/03_SampleSeedData.sql`:
 
@@ -194,7 +171,7 @@ Có sẵn khi database đã nạp `Database/03_SampleSeedData.sql`:
 
 Mỗi tài khoản mở chức năng theo vai trò. Đổi pin yêu cầu đăng nhập khách hàng; nhập QR hoặc số điện thoại không thay thế xác thực.
 
-## 8. Demo nhanh
+## 7. Demo nhanh
 
 1. Khởi động hệ thống, mở Web3D và chờ kết nối Backend/MQTT.
 2. Với khách mới, admin tạo hồ sơ (ví 0 đ) và bàn giao một pin kho có sẵn. Với tài khoản seed cũ, kiểm tra báo cáo bất nhất trước khi demo.
@@ -207,7 +184,7 @@ Mỗi tài khoản mở chức năng theo vai trò. Đổi pin yêu cầu đăng
 
 Chi tiết các tình huống mất kết nối, giữ chỗ và phục hồi: [docs/LOCAL-DEMO.md](docs/LOCAL-DEMO.md).
 
-## 9. Kiểm thử
+## 8. Kiểm thử
 
 Sau khi build Release, chạy từ thư mục gốc:
 
@@ -232,7 +209,7 @@ pwsh -File scripts/Test-Integration.ps1
 
 Dừng phiên demo trước khi chạy tích hợp. Script sử dụng database riêng `BssArchitectureTests_20261121`; không chạy các bài kiểm thử có ghi lên database vận hành. Các project kiểm thử C# hiện là chương trình console, chạy bằng `dotnet run` như trên.
 
-## 10. Lỗi thường gặp
+## 9. Lỗi thường gặp
 
 | Hiện tượng | Kiểm tra |
 | --- | --- |
@@ -244,7 +221,7 @@ Dừng phiên demo trước khi chạy tích hợp. Script sử dụng database 
 
 Log do launcher ghi tại `.runtime/server.out.log`, `.runtime/server.err.log`, `.runtime/broker.out.log` và `.runtime/broker.err.log`.
 
-## 11. Tài liệu
+## 10. Tài liệu
 
 - [API và MQTT](docs/API.md)
 - [Chạy và demo cục bộ](docs/LOCAL-DEMO.md)
@@ -256,7 +233,7 @@ Xem [nghiệp vụ và migration](docs/BUSINESS-WORKFLOWS.md) trước khi chạ
 
 ### Khóa nhiệt tự động
 
-Từ55°C, simulator tự làm mát và khóa ngăn ít nhất5 phút thực. Không cắm/rút/cấp pin hoặc mở ngăn trong thời gian này. Hết5 phút và dưới35°C: hai đợt đầu tự phục hồi sau phản hồi thiết bị; từ đợt thứ3 mới cần Admin xác nhận. tốc độx10/x60 không rút ngắn khóa. Bộ đếm được lưu qua tải lại/restart và hiển thị trên WPF, Avalonia, Web3D. Xem [quy trình chi tiết](docs/BUSINESS-WORKFLOWS.md).
+Từ55°C, simulator tự làm mát và khóa ngăn ít nhất5 phút thực. Không cắm/rút/cấp pin hoặc mở ngăn trong thời gian này. Hết5 phút và dưới35°C: hai đợt đầu tự phục hồi sau phản hồi thiết bị; từ đợt thứ3 mới cần Admin xác nhận. tốc độx10/x60 không rút ngắn khóa. Bộ đếm được lưu qua tải lại/restart và hiển thị trên WPF và Web3D. Xem [quy trình chi tiết](docs/BUSINESS-WORKFLOWS.md).
 
 ### Reset Simulation và thông số ban đầu
 

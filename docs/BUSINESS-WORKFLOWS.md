@@ -1,8 +1,10 @@
 # Quy trình BSS sau chuẩn hóa nghiệp vụ
 
+Cập nhật 06/12/2026: Đã gỡ ứng dụng Avalonia và filter Ubuntu. Desktop hiện dùng WPF trên Windows; các kết quả build Avalonia bên dưới chỉ là lịch sử trước khi gỡ.
+
 ## Phân quyền và xác thực
 
-Đăng nhập tài khoản/mật khẩu qua `POST /api/v1/auth/login`. QR/RFID chỉ nhận diện sau đăng nhập; không tự chuyển tài khoản. `/auth/kiosk`, `/wallet/topup`, `/wallet/self-topup` và `/swaps/{id}/events` đã bị bỏ. WPF/Avalonia theo dõi phiên, thao tác vật lý chỉ thực hiện ở bảng demo thiết bị Web3D qua MQTT/lease.
+Đăng nhập tài khoản/mật khẩu qua `POST /api/v1/auth/login`. QR/RFID chỉ nhận diện sau đăng nhập; không tự chuyển tài khoản. `/auth/kiosk`, `/wallet/topup`, `/wallet/self-topup` và `/swaps/{id}/events` đã bị bỏ. WPF theo dõi phiên, thao tác vật lý chỉ thực hiện ở bảng demo thiết bị Web3D qua MQTT/lease.
 
 ## Khách mới và tài sản
 
@@ -58,7 +60,7 @@ Chạy `scripts/Test-Integration.ps1` trên database riêng để kiểm tra API
 - Trong5 phút: không được mở ngăn, đưa pin vào, rút/cấp/thay pin hay khôi phục toàn trạm để vượt khóa. Hết giờ vẫn giữ khóa nếu còn nóng, offline hoặc chưa có ACK. Từ đợt thứ3 cần Admin xác nhận. Không tự đóng cảnh báo theo đồng hồ.
 - Sau5 phút và dưới35°C: backend tự gửi AUTO_RESET_ALARM trong hai đợt đầu, không cần kỹ thuật viên/Admin bấm. Đợt thứ3 giữ khóa, Admin mới được tạo phiếu RESET_ALARM; kỹ thuật viên không được duyệt. ACK hợp lệ mới kết thúc cách ly. Ngắt toàn trạm thủ công vẫn giữ nguyên, không bị tự phục hồi nhiệt bỏ qua.
 - Web3D lưu bộ đếm localStorage; tải lại trang lấy mốc muộn hơn giữa local và SQL. Backend khởi động lại không làm mất mốc. Nếu sự cố xảy ra lúc offline và đã nguội trước khi reconnect, cờ isOverheated giúp backend bắt đầu một khoảng khóa bảo thủ từ lúc quan sát được sự cố.
-- Tốc độ vật lý x1/x10/x60 chỉ đổi tốc độ sạc/nhiệt, không giảm5 phút khóa. WPF/Avalonia/Web3D hiển thị thời gian còn lại và trạng thái chờ xác nhận.
+- Tốc độ vật lý x1/x10/x60 chỉ đổi tốc độ sạc/nhiệt, không giảm5 phút khóa. WPF/Web3D hiển thị thời gian còn lại và trạng thái chờ xác nhận.
 - Migration09 không seed/xóa dữ liệu; pin đã quá nhiệt hoặc đang lỗi quá nhiệt khi nâng cấp được áp dụng tối thiểu5 phút mới theo hướng bảo thủ.
 
 API đọc: GET /api/v1/stations/{id}/cooldowns trả SlotCooldown gồm stationId,slotNumber,batteryId,startedAt,unlockAfter,clearedAt. Snapshot thiết bị cũng chứa cooldowns. MQTT SlotTelemetry bổ sung isOverheated tùy chọn, mặc định false để tương thích payload cũ.

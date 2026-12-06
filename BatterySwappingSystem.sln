@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.8.34330.188
@@ -20,8 +20,6 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatterySwapping.ArchitectureTests", "tests\BatterySwapping.ArchitectureTests\BatterySwapping.ArchitectureTests.csproj", "{BE25FCB6-DDC3-452A-B97D-03B8B6C046F8}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatterySwapping.UiTests", "tests\BatterySwapping.UiTests\BatterySwapping.UiTests.csproj", "{91A5483D-41D1-4C2E-A119-51B534A094B5}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BatterySwapping.App.Avalonia", "src\BatterySwapping.App.Avalonia\BatterySwapping.App.Avalonia.csproj", "{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -141,18 +139,6 @@ Global
 		{91A5483D-41D1-4C2E-A119-51B534A094B5}.Release|x64.Build.0 = Release|Any CPU
 		{91A5483D-41D1-4C2E-A119-51B534A094B5}.Release|x86.ActiveCfg = Release|Any CPU
 		{91A5483D-41D1-4C2E-A119-51B534A094B5}.Release|x86.Build.0 = Release|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Debug|x64.Build.0 = Debug|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Debug|x86.Build.0 = Debug|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Release|Any CPU.Build.0 = Release|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Release|x64.ActiveCfg = Release|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Release|x64.Build.0 = Release|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Release|x86.ActiveCfg = Release|Any CPU
-		{7DC1F0BA-8FB1-4574-81D3-8E59C95C2653}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

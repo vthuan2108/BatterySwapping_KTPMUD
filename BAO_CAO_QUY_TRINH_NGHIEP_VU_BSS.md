@@ -31,9 +31,9 @@ Hệ thống **BSS** vận hành dựa trên sự kết hợp đồng bộ giữ
 
 ### 1.3 Phân hệ Quản Trị & Giám Sát (`Battery Swapping System` Desktop App)
 
-- **Công nghệ:** C# (.NET 8), WPF (Windows Presentation Foundation) XAML/code-behind với bộ giao diện tùy chỉnh (`AppStyles.xaml`), kèm ứng dụng đa nền tảng Avalonia UI (`BatterySwapping.App.Avalonia`).
+- **Công nghệ:** C# (.NET 8), WPF (Windows Presentation Foundation) XAML/code-behind với bộ giao diện tùy chỉnh (`AppStyles.xaml`).
 - **Chức năng:**
-  - Có khu vực vận hành dùng chung cho **Admin/Kỹ thuật viên** và khu vực **Khách hàng**: hồ sơ, ví, đổi pin, phiên và lịch sử. Menu và API phân quyền theo vai trò; hai ứng dụng chưa được xác minh tương đương hoàn toàn về giao diện.
+  - Có khu vực vận hành dùng chung cho **Admin/Kỹ thuật viên** và khu vực **Khách hàng**: hồ sơ, ví, đổi pin, phiên và lịch sử. Menu và API phân quyền theo vai trò.
   - Giám sát trạng thái Telemetry thời gian thực của các trạm (đèn báo Online/Offline có bộ lọc chống nhấp nháy).
   - Hiển thị trực quan 8 ngăn tủ sạc: mức pin, nhiệt độ, cảnh báo bảo vệ, tình trạng cửa, khóa bảo trì.
   - Phân tách rõ thao tác mở khóa thủ công (`UNLOCK_MAINTENANCE`) cho ngăn khóa bảo trì thông thường với quy trình xác nhận reset quá nhiệt khẩn cấp (`RESET_ALARM`) cho các pin bị quá nhiệt từ lần thứ 3 trở lên.
@@ -51,16 +51,16 @@ Hệ thống **BSS** vận hành dựa trên sự kết hợp đồng bộ giữ
 
 ### Vai trò 1: Khách hàng / Tài xế xe điện (`KhachHang` / Driver)
 
-- **Giao diện thao tác:** Kiosk Web3D hoặc khu vực khách hàng trên WPF/Avalonia.
+- **Giao diện thao tác:** Kiosk Web3D hoặc khu vực khách hàng trên WPF.
 - **Hành động được phép:**
   - Đăng nhập tài khoản bằng tên đăng nhập/mật khẩu (`POST /api/v1/auth/login`) hoặc xác thực trực tiếp trên Kiosk Web3D bằng **quét mã QR** (`MaQR`) / **quẹt thẻ RFID** (`MaTheRFID`) qua `POST /api/v1/auth/kiosk-scan` (kéo thả thẻ/mã bằng chuột vào vùng đầu đọc hoặc chọn nhanh/nhập mã; endpoint từ chối SĐT, tên đăng nhập hoặc tài khoản không phải `KhachHang` hoạt động). Khi đăng xuất, Kiosk gọi `POST /api/v1/auth/logout` để thu hồi token. Trình duyệt xóa token và mã yêu cầu kể cả khi mất kết nối. Nếu yêu cầu chưa đến máy chủ, token phía máy chủ vẫn có thể còn hiệu lực. Phiên đổi pin đang mở vẫn được lưu trong SQL.
   - Trên Desktop, khách xem pin đang mượn, tổng số dư, tiền giữ chỗ và số dư khả dụng. Kiosk Web3D hiển thị tổng số dư từ `SoDuVi` cùng phí của phiên.
-  - Tự nạp tiền demo vào ví trên WPF/Avalonia (`CustomerDashboardView` / `TopUpWalletDialog`) qua `POST /api/v1/wallet/topup` (endpoint này chỉ cho phép vai trò `KhachHang` có hồ sơ `MaKH` hợp lệ thực hiện, loại bỏ hoàn toàn việc mượn quyền Admin) hoặc tạo yêu cầu nạp tiền qua `POST /api/v1/payments`.
+  - Tự nạp tiền demo vào ví trên WPF (`CustomerDashboardView` / `TopUpWalletDialog`) qua `POST /api/v1/wallet/topup` (endpoint này chỉ cho phép vai trò `KhachHang` có hồ sơ `MaKH` hợp lệ thực hiện, loại bỏ hoàn toàn việc mượn quyền Admin) hoặc tạo yêu cầu nạp tiền qua `POST /api/v1/payments`.
   - Bấm nút khởi tạo yêu cầu đổi pin tự động, thực hiện thao tác vật lý cắm pin cũ và rút pin mới.
 
 ### Vai trò 2: Kỹ thuật viên trạm (`KyThuatVien` / Technician)
 
-- **Giao diện thao tác:** Khu vực vận hành WPF/Avalonia; một số chi tiết hiển thị khác nhau giữa hai client.
+- **Giao diện thao tác:** Khu vực vận hành WPF.
 - **Hành động được phép:**
   - Giám sát chi tiết điện áp, dòng sạc, nhiệt độ từng ngăn tủ.
   - Khóa bảo trì ngăn tủ (`LOCK_SLOT`) hoặc mở khóa thủ công ngăn trống/ngăn bình thường không có sự cố nhiệt (`UNLOCK_MAINTENANCE`).
@@ -71,7 +71,7 @@ Hệ thống **BSS** vận hành dựa trên sự kết hợp đồng bộ giữ
 
 ### Vai trò 3: Quản trị viên hệ thống (`Admin`)
 
-- **Giao diện thao tác:** Khu vực vận hành WPF/Avalonia; một số chi tiết hiển thị khác nhau giữa hai client.
+- **Giao diện thao tác:** Khu vực vận hành WPF.
 - **Hành động được phép:**
   - Toàn quyền của Kỹ thuật viên.
   - Phê duyệt và xác nhận mở khóa an toàn cho pin/ngăn bị quá nhiệt từ lần thứ 3 trở lên (`RESET_ALARM` với cờ `AdminThermalReset`).
@@ -175,8 +175,8 @@ Luồng thành công gồm 7 bước dưới đây. Nhánh hủy, sự cố và 
 
 ### QUY TRÌNH 2: NẠP TIỀN VÍ, ĐỐI SOÁT TÀI CHÍNH & QUẢN LÝ KHO PIN
 
-1. **Tự nạp tiền demo trên WPF/Avalonia (chỉ dành cho `KhachHang`):**
-   - Tài xế thực hiện nạp tiền qua khu vực ví khách hàng trên WPF/Avalonia (`POST /api/v1/wallet/topup`; giao diện Web3D Kiosk chỉ hiển thị số dư ví và thao tác đổi pin).
+1. **Tự nạp tiền demo trên WPF (chỉ dành cho `KhachHang`):**
+   - Tài xế thực hiện nạp tiền qua khu vực ví khách hàng trên WPF (`POST /api/v1/wallet/topup`; giao diện Web3D Kiosk chỉ hiển thị số dư ví và thao tác đổi pin).
    - Endpoint này áp dụng kiểm soát phân quyền nghiêm ngặt chỉ cho vai trò `KhachHang` có hồ sơ `CustomerId` hợp lệ tự nạp vào ví của chính mình (không cho phép Admin hay vai trò khác dùng endpoint tự nạp).
    - Hệ thống kiểm tra số tiền nguyên hợp lệ (`1` đến `10.000.000 đ`), tạo yêu cầu nạp và tự động chốt `Succeeded`, cộng trực tiếp vào `KhachHang.SoDuVi` và lưu lịch sử vào `LichSuNapTien`.
 
@@ -280,7 +280,7 @@ Trước khi triển khai cần chốt hai tham số demo là thời lượng li
 Để đảm bảo kết nối giữa trạm giả lập Web3D và ứng dụng Quản trị WPF luôn ổn định:
 
 0. **Phân tách kết nối:**
-   - WPF/Avalonia/Kiosk gọi REST API; Web3D dùng MQTT qua WebSocket tới Mosquitto cục bộ, backend dùng MQTT TCP. SQL chỉ được truy cập phía server; không có chuyện MQTT trực tiếp trừ ví.
+   - WPF/Kiosk gọi REST API; Web3D dùng MQTT qua WebSocket tới Mosquitto cục bộ, backend dùng MQTT TCP. SQL chỉ được truy cập phía server; không có chuyện MQTT trực tiếp trừ ví.
    - Thiết bị xin lease và lấy snapshot trước khi chạy. Lease chỉ là quyền phát thông điệp giả lập tại trạm, không phải quyền đăng nhập khách/Admin. Mã hiện tại cho cùng ClientId xin lease mới; khác ClientId phải chờ thiết bị cũ mất online. Không coi ClientId là chứng thư thiết bị thật.
    - Topic thống nhất: `bss/station/{id}/telemetry`, `alerts`, `events`, `commands`, `acks`. Telemetry QoS 0; thông điệp nghiệp vụ QoS 1; không retain lệnh. QoS 1 có thể gửi lặp nên cần messageId, sequence và commandId/sessionId.
    - Backend kiểm tra schemaVersion=1, lease, thời gian bản tin (không cũ quá 15 giây/không vượt tương lai 5 giây), thứ tự sequence và đầy đủ ngăn. MessageId trùng hoặc sequence cũ bị bỏ qua. Không dùng bản tin MQTT tùy ý thay cho sự kiện đúng phiên.
@@ -398,15 +398,14 @@ Luồng chính đã tách được nghiệp vụ máy chủ khỏi thao tác thi
 
 1. **QR/RFID là thông tin đăng nhập demo dạng mã tĩnh.** `KioskScan` tra khớp mã đã đăng ký, kiểm tra tài khoản hoạt động và vai trò khách, rồi cấp token mà không yêu cầu mật khẩu. Không có đầu đọc RFID/camera thật, mã QR một lần hoặc cơ chế chống sao chép mã. Rate limit không biến mã tĩnh thành xác thực phần cứng an toàn. `CreateCustomer` hiện không gán MaQR/MaTheRFID; migration 13 chỉ điền mã thiếu cho bốn tài khoản driver mẫu. Còn thiếu luồng quản lý cấp/đổi/thu hồi mã cho khách mới.
 2. **Hai luồng nạp ví cùng tồn tại.** `/wallet/topup` tự tạo và xác nhận thành công cho ví của khách; `/payments` cho phép Pending và Admin chốt kết quả. Cả hai là demo. Các nhãn ChuyenKhoan/TienMat/TheNganHang không chứng minh có cổng ngân hàng hoặc đối soát bên ngoài. `ReportService.TopUpWallet` trên Desktop có thể gọi cả tạo yêu cầu và xác nhận ngay khi người dùng là Admin; không phải mọi lần nạp của Admin đều chờ một người khác duyệt.
-3. **Avalonia chưa truyền phương thức đã chọn khi nạp hộ.** `Services/ApiServices.cs`, hàm `TopUpWallet`, nhận `method` nhưng tạo `CreatePaymentRequest` không truyền tham số này; backend sẽ dùng CongGiaLap. WPF đã chuẩn hóa và truyền phương thức. Vì vậy chưa thể tuyên bố đối soát phương thức đồng nhất trên hai app.
-4. **KPI pin khả dụng chưa trùng điều kiện cấp pin.** `Core/Services/ReportService.cs` đếm SoC ≥90 và nhiệt <45, nhưng không áp dụng đầy đủ SoH, vị trí ngăn, khóa và giữ chỗ như `BssEngine.Start` (cho phép nhiệt ≤45). Chỉ số tổng quan có thể khác số pin thật sự cấp được; quyết định cấp phải theo backend phiên đổi pin.
-5. **Bộ đếm “liên tiếp” chưa có cửa sổ thời gian.** `IncidentCount` tăng mỗi đợt mới và không tự về 0 sau một khoảng vận hành bình thường. Phục hồi tự động giữ số đợt; Admin reset sự cố cấp 3 hoặc reset giả lập mới đưa chuỗi về 0. Không nên gọi là “ba bản tin liên tiếp” hoặc “ba lần trong năm phút”.
-6. **Phiên đăng nhập và phiên nghiệp vụ có độ bền khác nhau.** Token nằm trong RAM của `AuthSessions`, hết hạn sau 8 giờ và mất khi restart server; khách cần đăng nhập lại. Phiên đổi pin, lệnh, payment và giữ chỗ nằm trong SQL. `AuthSessions.Get` hiện không đọc lại trạng thái tài khoản ở mỗi request, nên khóa tài khoản sau khi đã cấp token không tự thu hồi ngay mọi token đang tồn tại.
-7. **Không đồng nhất số ngăn với khóa SQL.** `NganTu.MaNgan` là ID toàn cục, nhưng đường runtime ghi/đọc `CanhBaoIoT.MaNgan` bằng số ngăn hiển thị kèm mã trạm. Tên cột gây nhầm khi đối chiếu dữ liệu cũ; cần kiểm tra/chuẩn hóa trước khi coi mọi cảnh báo đều ánh xạ chính xác.
-8. **Web3D chưa tự dựng mọi trạm được tạo trên Desktop.** API thêm trạm cho phép 1–64 ngăn, trong khi bộ dựng Web3D hiện dùng danh sách hai trạm và mô hình 8 ngăn. Thêm danh mục trạm không có nghĩa tự có simulator hoạt động cho trạm đó.
+3. **KPI pin khả dụng chưa trùng điều kiện cấp pin.** `Core/Services/ReportService.cs` đếm SoC ≥90 và nhiệt <45, nhưng không áp dụng đầy đủ SoH, vị trí ngăn, khóa và giữ chỗ như `BssEngine.Start` (cho phép nhiệt ≤45). Chỉ số tổng quan có thể khác số pin thật sự cấp được; quyết định cấp phải theo backend phiên đổi pin.
+4. **Bộ đếm “liên tiếp” chưa có cửa sổ thời gian.** `IncidentCount` tăng mỗi đợt mới và không tự về 0 sau một khoảng vận hành bình thường. Phục hồi tự động giữ số đợt; Admin reset sự cố cấp 3 hoặc reset giả lập mới đưa chuỗi về 0. Không nên gọi là “ba bản tin liên tiếp” hoặc “ba lần trong năm phút”.
+5. **Phiên đăng nhập và phiên nghiệp vụ có độ bền khác nhau.** Token nằm trong RAM của `AuthSessions`, hết hạn sau 8 giờ và mất khi restart server; khách cần đăng nhập lại. Phiên đổi pin, lệnh, payment và giữ chỗ nằm trong SQL. `AuthSessions.Get` hiện không đọc lại trạng thái tài khoản ở mỗi request, nên khóa tài khoản sau khi đã cấp token không tự thu hồi ngay mọi token đang tồn tại.
+6. **Không đồng nhất số ngăn với khóa SQL.** `NganTu.MaNgan` là ID toàn cục, nhưng đường runtime ghi/đọc `CanhBaoIoT.MaNgan` bằng số ngăn hiển thị kèm mã trạm. Tên cột gây nhầm khi đối chiếu dữ liệu cũ; cần kiểm tra/chuẩn hóa trước khi coi mọi cảnh báo đều ánh xạ chính xác.
+7. **Web3D chưa tự dựng mọi trạm được tạo trên Desktop.** API thêm trạm cho phép 1–64 ngăn, trong khi bộ dựng Web3D hiện dùng danh sách hai trạm và mô hình 8 ngăn. Thêm danh mục trạm không có nghĩa tự có simulator hoạt động cho trạm đó.
 
-9. **Nhãn giữ phí trên Kiosk có thể lệch với ví.** Kiosk chọn nhãn “Giữ chỗ phí” chỉ dựa trên `charged == false`. Trong khi chờ đóng ngăn để hủy, backend đã đưa Hold về 0. Khi đối soát số tiền thực sự còn giữ, dùng `ReservedBalance` từ API ví.
-10. **Nút thao tác thiết bị chọn theo trạm.** Web3D lấy phiên phù hợp đầu tiên trong snapshot của trạm cho cả nút mô phỏng và nút trên Kiosk. Nếu hai phiên cùng chờ thao tác tại một trạm, mã phiên điều khiển nút có thể khác phiên tài xế đang xem. Cần kiểm chứng tình huống này với hai khách trước khi nghiệm thu luồng đồng thời trên giao diện.
+8. **Nhãn giữ phí trên Kiosk có thể lệch với ví.** Kiosk chọn nhãn “Giữ chỗ phí” chỉ dựa trên `charged == false`. Trong khi chờ đóng ngăn để hủy, backend đã đưa Hold về 0. Khi đối soát số tiền thực sự còn giữ, dùng `ReservedBalance` từ API ví.
+9. **Nút thao tác thiết bị chọn theo trạm.** Web3D lấy phiên phù hợp đầu tiên trong snapshot của trạm cho cả nút mô phỏng và nút trên Kiosk. Nếu hai phiên cùng chờ thao tác tại một trạm, mã phiên điều khiển nút có thể khác phiên tài xế đang xem. Cần kiểm chứng tình huống này với hai khách trước khi nghiệm thu luồng đồng thời trên giao diện.
 
 Hai điểm trên được xác định qua cách chọn dữ liệu trong `simulatorController.js`. Ba tệp kiểm thử Web3D đã chạy đạt trong lần rà soát này bao phủ mô hình sạc, bảo vệ và phục hồi nhiệt, thay pin mô phỏng và khôi phục lease. Việc đối soát ví và thao tác hai khách trên giao diện vẫn cần kiểm thử tích hợp.
 
@@ -420,7 +419,7 @@ Các đường dẫn dưới đây tính từ thư mục gốc dự án:
 - `src/BatterySwapping.Core/MaintenanceOperations.cs`: phiếu bảo trì, retry, trả pin cũ; `CooldownOperations.cs`: đếm nhiệt, cách ly và tự phục hồi; `SimulationOperations.cs`: reset demo.
 - `src/BatterySwapping.Server/Program.cs`, `BusinessEndpoints.cs`, `MaintenanceEndpoints.cs`, `SimulationEndpoints.cs`, `AuthSessions.cs`: endpoint, phân quyền, phiên đăng nhập và migration.
 - `src/BatterySwapping.Web3D/js/bmsModel.js`, `simulatorController.js`, `mqttSync.js`: mô hình vật lý, giao diện demo, xử lý lệnh, sự kiện và MQTT.
-- `src/BatterySwapping.App.Wpf/Services/ApiServices.cs`, `src/BatterySwapping.App.Avalonia/Services/ApiServices.cs` và các view khách hàng: cách gọi API nạp tiền và khác biệt giữa hai client.
+- `src/BatterySwapping.App.Wpf/Services/ApiServices.cs` và các view khách hàng: cách gọi API nạp tiền.
 - `Database/01_CreateDatabaseAndTables.sql`, các migration `06`–`13`: cấu trúc bảng runtime, nghiệp vụ, cách ly, lịch sử nhiệt và mã nhận diện.
 
 **26/11/2026 — phiên bản 2.3:** Giữ các cập nhật QR/RFID, thanh toán, mở khóa thủ công và lịch sử nhiệt trong bản 2.2; sửa phạm vi mô phỏng, ranh giới nhiệt, khóa chính ngăn, ACK phục hồi, quyền Desktop; bổ sung hồ sơ ban đầu, hủy/phục hồi, bảo trì thay pin, BMS/reset và các tồn tại phát hiện qua mã. Chưa chạy lại kiểm thử runtime.
