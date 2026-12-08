@@ -11,6 +11,11 @@ using BatterySwapping.Core;
 using MQTTnet;
 using MQTTnet.Protocol;
 
+if(args.Contains("--client-keys")){
+    string folder=Path.Combine(Path.GetTempPath(),"bss-keys-"+Guid.NewGuid());
+    try{var keys=new PersistentRequestKeys(folder);string first=keys.Get("customer:1:payment:321");var reopened=new PersistentRequestKeys(folder);if(reopened.Get("customer:1:payment:321")!=first)throw new Exception("Restart lost request key");if(reopened.Get("customer:2:payment:321")==first)throw new Exception("Account keys collided");keys.Complete("customer:1:payment:321");if(keys.Get("customer:1:payment:321")==first)throw new Exception("New operation reused completed key");Console.WriteLine("PASS durable keys survive reopening and isolate accounts; acknowledged operation can start anew");}
+    finally{Directory.Delete(folder,true);}return;
+}
 if(!args.Contains("--integration")){Console.WriteLine("Run with --integration against prepared BssArchitectureTests_* fixture. Unit tests: BatterySwapping.ArchitectureTests.");return;}
 string root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../"));
 string settingsFile=Environment.GetEnvironmentVariable("BSS_TEST_SETTINGS")??Path.Combine(root,".runtime/server.json");
@@ -37,6 +42,10 @@ try{
     Check(!snapshotText.Contains(device.Lease),"public snapshot does not leak device lease secret");
     var duplicate=await raw.PostAsJsonAsync("/api/v1/device/lease",new DeviceLease("TRAM-BK01","duplicate"));
     Check(duplicate.StatusCode==HttpStatusCode.Conflict,"second active simulator rejected");
+    string candidate=(await admin.Get<List<string>>("batteries/available?station=TRAM-BK01")).First();
+    string originalState=store.Read(db=>(string)db.Scalar("SELECT TrangThaiNgan FROM dbo.NganTu WHERE MaPinHienTai=@p",("@p",candidate))!);
+    try{store.Write(db=>db.Exec("UPDATE dbo.NganTu SET TrangThaiNgan=N'Loi',KhoaBaoTri=0 WHERE MaPinHienTai=@p",("@p",candidate)));Check(!(await admin.Get<List<string>>("batteries/available?station=TRAM-BK01")).Contains(candidate),"faulted compartment is never ready even with healthy battery");}
+    finally{store.Write(db=>db.Exec("UPDATE dbo.NganTu SET TrangThaiNgan=@state WHERE MaPinHienTai=@p",("@state",originalState),("@p",candidate)));}
     string key=Guid.NewGuid().ToString("N");
     var s=await driver.Post<SwapSession>("swaps",new StartSwap("TRAM-BK01",key));
     var again=await driver.Post<SwapSession>("swaps",new StartSwap("TRAM-BK01",key));Check(s.Id==again.Id,"idempotent session creation");
@@ -65,18 +74,12 @@ try{
     Check((await raw.PostAsJsonAsync("/api/v1/auth/kiosk",new KioskAuthRequest("0987654321"))).StatusCode==HttpStatusCode.NotFound,"identifier cannot issue login token");
     Check((await raw.PostAsJsonAsync($"/api/v1/swaps/{s.Id}/events",new SwapEventRequest("OLD_INSERTED"))).StatusCode==HttpStatusCode.NotFound,"HTTP cannot forge physical swap events");
     Check(store.Read(db=>Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.TaiKhoan")))==beforeAccounts,"identifier cannot provision customer");
-    var qrResp=await raw.PostAsJsonAsync("/api/v1/auth/kiosk-scan",new KioskScanRequest("qr"," BSS-QR-DRV01-AN "));
-    Check(qrResp.StatusCode==HttpStatusCode.OK,"valid QR code logs in driver01");
-    var qrLogin=(await qrResp.Content.ReadFromJsonAsync<LoginResponse>())!;
-    Check(qrLogin.User.Username=="driver01" && qrLogin.User.Role=="KhachHang" && !string.IsNullOrWhiteSpace(qrLogin.Token),"QR login returns driver01 KhachHang session");
-    var rfidResp=await raw.PostAsJsonAsync("/api/v1/auth/kiosk-scan",new KioskScanRequest("RFID","RFID-AN-8801"));
-    Check(rfidResp.StatusCode==HttpStatusCode.OK,"valid RFID card logs in driver01");
-    var rfidLogin=(await rfidResp.Content.ReadFromJsonAsync<LoginResponse>())!;
-    Check(rfidLogin.User.Username=="driver01" && rfidLogin.User.Role=="KhachHang" && !string.IsNullOrWhiteSpace(rfidLogin.Token),"RFID login returns driver01 KhachHang session");
-    Check((await raw.PostAsJsonAsync("/api/v1/auth/kiosk-scan",new KioskScanRequest("QR","BSS-QR-INVALID-999"))).StatusCode==HttpStatusCode.Unauthorized,"invalid QR code returns 401");
-    Check((await raw.PostAsJsonAsync("/api/v1/auth/kiosk-scan",new KioskScanRequest("RFID","0987654321"))).StatusCode==HttpStatusCode.Unauthorized,"phone number rejected by kiosk-scan");
-    Check((await raw.PostAsJsonAsync("/api/v1/auth/kiosk-scan",new KioskScanRequest("PHONE","0987654321"))).StatusCode==HttpStatusCode.BadRequest,"unsupported scan method returns 400");
-    Check((await raw.PostAsJsonAsync("/api/v1/auth/kiosk-scan",new KioskScanRequest("QR","123"))).StatusCode==HttpStatusCode.BadRequest,"short scan code returns 400");
+    Check((await raw.PostAsJsonAsync("/api/v1/auth/kiosk-scan",new KioskScanRequest("QR","BSS-QR-DRV01-AN"))).StatusCode==HttpStatusCode.Unauthorized,"QR alone cannot issue a session");
+    Check((await driver.Recognize("qr"," BSS-QR-DRV01-AN ")).Username=="driver01","QR recognizes signed-in customer");
+    Check((await driver.Recognize("RFID","RFID-AN-8801")).Username=="driver01","RFID recognizes signed-in customer");
+    foreach(var scan in new[]{new KioskScanRequest("QR","BSS-QR-INVALID-999"),new KioskScanRequest("RFID","0987654321"),new KioskScanRequest("PHONE","0987654321"),new KioskScanRequest("QR","123"),new KioskScanRequest("QR","BSS-QR-DRV02-BINH")}){
+        bool rejected=false;try{await driver.Post<UserInfo>("auth/kiosk-scan",scan);}catch(InvalidOperationException){rejected=true;}Check(rejected,"invalid or other-owner identifier rejected: "+scan.Method);
+    }
     int adminTk=store.Read(db=>Convert.ToInt32(db.Scalar("SELECT MaTK FROM dbo.TaiKhoan WHERE TenDangNhap='admin'")));
     string adminQr="BSS-QR-ADMIN-"+Guid.NewGuid().ToString("N")[..8];
     bool createdAdminCustomer=false;
@@ -106,6 +109,14 @@ try{
     var bankPay=await other.Post<PaymentRequest>("payments",new CreatePaymentRequest(12000,Guid.NewGuid().ToString(),null,"ChuyenKhoan"));
     await admin.Post<PaymentRequest>($"payments/{bankPay.Id}/result",new PaymentResultRequest("Succeeded"));
     Check((string?)store.Read(db=>db.Scalar("SELECT PhuongThuc FROM dbo.LichSuNapTien WHERE MaGiaoDichNganHang=@id",("@id",bankPay.Id)))=="ChuyenKhoan","payment callback persists chosen PhuongThuc");
+    var expiry=await driver.Post<SwapSession>("swaps",new StartSwap("TRAM-BK01",Guid.NewGuid().ToString("N")));
+    store.Write(db=>db.Exec("UPDATE dbo.BssSessions SET Payload=JSON_MODIFY(Payload,'$.expiresAt',@at) WHERE Id=@id",("@at",DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O")),("@id",expiry.Id)));
+    engine.Tick();
+    Check(engine.GetSession(expiry.Id)!.State=="ClosingExpired" && store.Read(db=>Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssReservations WHERE SessionId=@id",("@id",expiry.Id))))==4,"expired session retains all assets pending door acknowledgement");
+    await device.ExecuteUntil("CLOSE_SLOT",expiry.Id);
+    await Wait(async()=>(await driver.Get<SwapSession>($"swaps/{expiry.Id}")).State=="Expired");
+    Check(store.Read(db=>Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssReservations WHERE SessionId=@id",("@id",expiry.Id))))==0,"expiry releases reservations only after door close ACK");
+    Check((await admin.Get<List<string>>("batteries/available")).Count==(await admin.Get<JsonElement>("reports/summary")).GetProperty("soPinKhaDung").GetInt32(),"summary availability uses allocation rules");
     var lockEmptyCmd=await admin.Post<DeviceCommand>("stations/TRAM-BK01/commands",new CommandRequest("LOCK_SLOT",6));await device.ExecuteUntil("LOCK_SLOT",null);
     await Wait(async()=>(await admin.Get<DeviceCommand>($"commands/{lockEmptyCmd.CommandId}")).Status=="Completed");
     var unlockEmptyCmd=await admin.Post<DeviceCommand>("stations/TRAM-BK01/commands",new CommandRequest("UNLOCK_MAINTENANCE",6));await device.ExecuteUntil("UNLOCK_MAINTENANCE",null);
@@ -121,9 +132,11 @@ try{
     await Wait(async()=>(await driver.Get<SwapSession>($"swaps/{recovery.Id}")).State=="NeedsAssistance");
     Check(store.Read(db=>db.Scalar("SELECT MaPinDangMuon FROM dbo.KhachHang WHERE MaKH=1"))==null,"received old battery leaves customer custody before charge");
     try{await tech.Post<MaintenanceOrder>("maintenance",new MaintenanceOrderRequest("TRAM-BK01",recovery.ReturnSlot,"RESET_ALARM",null,"Chặn reset sớm",Guid.NewGuid().ToString()));throw new Exception("early cooldown bypass");}catch(InvalidOperationException){Check(true,"hot receipt cannot be reset before five minutes");}
+    device.Change(recovery.ReturnSlot,t=>t with{Temperature=30});await device.Publish("telemetry");
+    await Wait(()=>Task.FromResult(store.Read(db=>Convert.ToDecimal(db.Scalar("SELECT NhietDo FROM dbo.Pin WHERE MaPin=@p",("@p",recovery.OldBatteryId))))<35));
     // Dedicated fixture time travel only: deterministic endpoint regression avoids sleeping five minutes.
     store.Write(db=>db.Exec("UPDATE dbo.BssSlotCooldowns SET StartedAt=DATEADD(minute,-6,SYSDATETIMEOFFSET()),UnlockAfter=DATEADD(minute,-1,SYSDATETIMEOFFSET()),StableUnder35Since=DATEADD(second,-15,SYSDATETIMEOFFSET()) WHERE StationId='TRAM-BK01' AND SlotNumber=@n",("@n",recovery.ReturnSlot)));
-    device.Change(recovery.ReturnSlot,t=>t with{Temperature=30});await device.Publish("telemetry");
+    await device.Publish("telemetry");
     await device.ExecuteUntil("AUTO_RESET_ALARM",null);
     await Wait(async()=>(await tech.Get<List<SlotCooldown>>("stations/TRAM-BK01/cooldowns")).Single(c=>c.SlotNumber==recovery.ReturnSlot).ClearedAt!=null);
     Check(true,"first thermal episode recovers automatically without technician confirmation");
@@ -165,7 +178,14 @@ try{
     Check(!(await admin.Get<StationStatus>("stations/TRAM-BK01/status")).Online,"device offline after five seconds");
     try{await driver.Post<SwapSession>("swaps",new StartSwap("TRAM-BK01",Guid.NewGuid().ToString("N")));throw new Exception("Offline swap accepted");}catch(InvalidOperationException){Check(true,"offline device cannot start a swap");}
     Console.WriteLine($"RESULT {count} PASSED");
-}finally{await device.DisposeAsync();}
+}finally{
+    await device.DisposeAsync();
+    // Child restarts must not keep the test runner's output pipe alive after the suite.
+    string pidFile=Environment.GetEnvironmentVariable("BSS_TEST_PIDS")??Path.Combine(root,".runtime/processes.json");
+    if(File.Exists(pidFile))foreach(var entry in JsonNode.Parse(File.ReadAllText(pidFile))!.AsArray().Where(e=>e?["Kind"]?.GetValue<string>()=="server")){
+        try{using var process=Process.GetProcessById(entry!["Id"]!.GetValue<int>());if(string.Equals(process.MainModule?.FileName,entry["Path"]!.GetValue<string>(),StringComparison.OrdinalIgnoreCase)&&Math.Abs((process.StartTime.ToUniversalTime()-DateTime.Parse(entry["Start"]!.GetValue<string>()).ToUniversalTime()).TotalSeconds)<1)process.Kill();}catch(ArgumentException){}
+    }
+}
 
 async Task RestartServer()
 {

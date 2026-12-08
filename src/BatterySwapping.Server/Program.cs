@@ -28,7 +28,7 @@ if(existingIssues.Count>0){
     File.WriteAllText(report,System.Text.Json.JsonSerializer.Serialize(existingIssues));
     app.Logger.LogWarning("Inventory consistency requires review: {Count} issues. Report {ReportPath}",existingIssues.Count,report);
 }
-foreach(var script in new[]{"06_Runtime.sql","07_Business.sql","08_Maintenance.sql","09_Cooldowns.sql","10_AutoThermal.sql","11_ThirdThermal.sql","12_BatteryThermalIncidents.sql","13_KioskQrRfid.sql","14_ThermalSafetyV2.sql"})
+foreach(var script in new[]{"06_Runtime.sql","07_Business.sql","08_Maintenance.sql","09_Cooldowns.sql","10_AutoThermal.sql","11_ThirdThermal.sql","12_BatteryThermalIncidents.sql","13_KioskQrRfid.sql","14_ThermalSafetyV2.sql","15_IdentifierAudit.sql"})
     app.Services.GetRequiredService<SqlStore>().Migrate(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,script)));
 // Restart requires a fresh observed stability window; preserve cooldown and assets.
 auditStore.Write(db => db.Exec("UPDATE dbo.BssSlotCooldowns SET StableUnder35Since=NULL WHERE ClearedAt IS NULL; UPDATE dbo.BssBatteryThermalState SET PermanentLock=1 WHERE EmergencyShutdown=1"));
@@ -46,7 +46,7 @@ app.UseRouting();app.UseRateLimiter();
 app.UseDefaultFiles();app.UseStaticFiles();
 app.MapGet("/health",(MqttWorker mqtt,SqlStore db)=>{db.Read(x=>x.Scalar("SELECT 1"));return Results.Ok(new{server="online",database="online",mqtt=mqtt.Connected});});
 app.MapPost("/api/v1/auth/login",(LoginRequest r,BssEngine e,AuthSessions auth)=>{var u=e.Login(r);return new LoginResponse(auth.Create(u),u);}).RequireRateLimiting("login");
-app.MapPost("/api/v1/auth/kiosk-scan",(KioskScanRequest r,BssEngine e,AuthSessions auth)=>{var u=e.KioskScan(r);return new LoginResponse(auth.Create(u),u);}).RequireRateLimiting("login");
+app.MapPost("/api/v1/auth/browser-exchange",(BrowserExchange r,AuthSessions auth)=>{var u=auth.ConsumeTicket(r.Ticket);if(!app.Services.GetRequiredService<BssEngine>().IsActiveUser(u))throw new DomainException("Tài khoản không hoạt động.",401);return new LoginResponse(auth.Create(u),u);}).RequireRateLimiting("login");
 // Simulator bootstrap is loopback-only; these credentials grant device topics, never admin APIs.
 app.MapGet("/api/v1/device/config",(IConfiguration c)=>new{brokerUrl=c["Broker:WebSocketUrl"]??"ws://127.0.0.1:19001/mqtt",port=c.GetValue<int?>("Broker:Port")??18883,username="simulator",password=c["Broker:SimulatorPassword"]});
 app.MapPost("/api/v1/device/lease",(DeviceLease r,BssEngine e)=>e.Lease(r));
@@ -56,6 +56,7 @@ var api=app.MapGroup("/api/v1");
 api.AddEndpointFilter(async(ctx,next)=>{
     var http=ctx.HttpContext;string token=http.Request.Headers.Authorization.ToString().Replace("Bearer ","",StringComparison.Ordinal);
     var user=http.RequestServices.GetRequiredService<AuthSessions>().Get(token);
+    if(user!=null && !http.RequestServices.GetRequiredService<BssEngine>().IsActiveUser(user)){http.RequestServices.GetRequiredService<AuthSessions>().Remove(token);user=null;}
     if(user==null) return Results.Json(new ErrorResponse("Vui lòng đăng nhập.","UNAUTHENTICATED"),statusCode:401);
     var roles=http.GetEndpoint()?.Metadata.GetMetadata<Roles>();
     if(roles!=null && !roles.Names.Contains(user.Role)) return Results.StatusCode(403);
@@ -66,6 +67,10 @@ void Owner(HttpContext c,SwapSession s){var u=Who(c);if(u.Role=="KhachHang"&&u.C
 var staff=new Roles("Admin","KyThuatVien");var admin=new Roles("Admin");
 api.MapPost("/auth/logout",(HttpContext c,AuthSessions a)=>{a.Remove(c.Request.Headers.Authorization.ToString().Replace("Bearer ",""));return Results.NoContent();});
 api.MapGet("/auth/me",(HttpContext c)=>Who(c));
+api.MapPost("/auth/browser-ticket",(HttpContext c,AuthSessions a)=>a.IssueTicket(c.Request.Headers.Authorization.ToString().Replace("Bearer ","")));
+api.MapPost("/auth/kiosk-scan",(HttpContext c,KioskScanRequest r,BssEngine e)=>{
+    var matched=e.KioskScan(r);if(matched.Id!=Who(c).Id)throw new DomainException("Mã không thuộc tài khoản đang đăng nhập.",403);return matched;
+}).WithMetadata(new Roles("KhachHang"));
 api.MapBusinessEndpoints();
 api.MapGet("/pricing",(SqlStore db)=>new BusinessOperations(db).GetPolicy());
 api.MapMaintenanceEndpoints();
@@ -75,6 +80,7 @@ api.MapGet("/stations/{station}/slots",(string station)=>new StationService().Ge
 api.MapGet("/stations/{station}/cooldowns",(string station,BssEngine e)=>e.Cooldowns(station));
 api.MapGet("/stations/{station}/status",(string station,BssEngine e)=>e.Status(station));
 api.MapPost("/stations",(TramPin r)=>{if(r.SoLuongNgan is <1 or >64)throw new DomainException("Số ngăn phải từ 1 đến 64.",400);if(!new StationService().AddStation(r,out var error))throw new DomainException(error);return Results.Ok(r);}).WithMetadata(admin);
+api.MapGet("/batteries/available",(string? station,SqlStore db)=>db.Read(x=>BatteryAvailability.Rows(x,station).Select(r=>(string)r["MaPinHienTai"]!).ToList())).WithMetadata(staff);
 api.MapGet("/batteries",()=>new BatteryService().GetAllBatteries()).WithMetadata(staff);
 api.MapGet("/batteries/thermal-states",(BssEngine e)=>e.ThermalStates()).WithMetadata(staff);
 api.MapPost("/batteries",(Pin r)=>{if(!new BatteryService().AddBattery(r,out var error))throw new DomainException(error);return Results.Ok(r);}).WithMetadata(admin);
@@ -93,7 +99,7 @@ api.MapGet("/commands",(BssEngine e)=>e.Commands().Take(200)).WithMetadata(staff
 api.MapPost("/swaps",(HttpContext c,StartSwap r,BssEngine e)=>{
     int customer=Who(c).CustomerId??throw new DomainException("Đăng nhập tài khoản khách hàng để sử dụng ví.",403);
     var s=e.Start(customer,r);return Results.Accepted($"/api/v1/swaps/{s.Id}",s);
-});
+}).WithMetadata(new Roles("KhachHang"));
 api.MapGet("/swaps",(HttpContext c,BssEngine e)=>e.Sessions(Who(c).Role=="KhachHang"?Who(c).CustomerId??throw new DomainException("Thiếu hồ sơ khách hàng.",403):null));
 api.MapPost("/swaps/{id}/resume",(string id,BssEngine e)=>e.Resume(id)).WithMetadata(staff);
 api.MapGet("/swaps/{id}",(string id,HttpContext c,BssEngine e)=>{var s=e.GetSession(id)??throw new DomainException("Không tìm thấy phiên.",404);Owner(c,s);return s;});

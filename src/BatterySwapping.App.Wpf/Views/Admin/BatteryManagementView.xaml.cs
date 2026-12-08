@@ -15,6 +15,7 @@ namespace BatterySwapping.App.Views.Admin
     {
         private readonly BatteryService _batteryService;
         private List<Pin> _allBatteries = new();
+        private HashSet<string> _available = new();
 
         public BatteryManagementView()
         {
@@ -34,6 +35,7 @@ namespace BatterySwapping.App.Views.Admin
             try
             {
                 _allBatteries = await _batteryService.GetAllBatteries() ?? new();
+                _available=(await BssApi.Client.Get<List<string>>("batteries/available")).ToHashSet();
                 FilterData();
             }
             catch (Exception ex)
@@ -61,7 +63,7 @@ namespace BatterySwapping.App.Views.Admin
                 string status = item.Content?.ToString() ?? "";
                 if (status.Contains("Đã đầy")) query = query.Where(b => b != null && b.SoC >= 90.0m);
                 else if (status.Contains("Đang sạc")) query = query.Where(b => b != null && b.TrangThai == "DangSac");
-                else if (status.Contains("Khả dụng")) query = query.Where(b => b != null && b.TrangThai == "KhaDung");
+                else if (status.Contains("Khả dụng")) query = query.Where(b => b != null && _available.Contains(b.MaPin));
                 else if (status.Contains("Đang sử dụng")) query = query.Where(b => b != null && b.TrangThai == "DangSuDung");
                 else if (status.Contains("Lỗi")) query = query.Where(b => b != null && b.TrangThai != null && b.TrangThai.Contains("Loi"));
             }

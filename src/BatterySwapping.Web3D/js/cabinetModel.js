@@ -597,6 +597,16 @@ const CabinetModel = (function () {
 
         slotGroup.add(batteryGroup);
 
+        // Independent target outline: does not overwrite thermal LEDs.
+        const targetOutline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(slotW+0.18,slotH+0.18,0.025)),new THREE.LineBasicMaterial({color:0xe0f2fe}));
+        targetOutline.position.z=0.11;targetOutline.visible=false;slotGroup.add(targetOutline);
+        const doorPivot=new THREE.Group();doorPivot.position.set(-slotW/2,0,0.10);
+        const door=new THREE.Mesh(new THREE.BoxGeometry(slotW,slotH,0.025),new THREE.MeshStandardMaterial({color:0x7dd3fc,transparent:true,opacity:0.15,metalness:0.2,roughness:0.35}));
+        door.position.x=slotW/2;door.userData={stationId:cfg.id,slotId};doorPivot.add(door);slotGroup.add(doorPivot);
+        const fan=new THREE.Group();fan.position.set(slotW/2+0.03,slotH/2+0.03,0.12);
+        const bladeMat=new THREE.MeshBasicMaterial({color:0x7dd3fc});
+        for(let k=0;k<3;k++){const blade=new THREE.Mesh(new THREE.BoxGeometry(0.065,0.015,0.01),bladeMat);blade.rotation.z=k*Math.PI/3;fan.add(blade);}fan.visible=false;slotGroup.add(fan);
+
         // Smoke Anchor (World coordinate Vector3)
         const smokeAnchor = new THREE.Vector3(cfg.posX + posX, posY, posZ + 0.15);
 
@@ -607,6 +617,7 @@ const CabinetModel = (function () {
           slotId: slotId,
           group: slotGroup,
           batteryGroup: batteryGroup,
+          targetOutline,doorPivot,fan,
           batteryOledMesh: oledMesh,
           oledCanvas: oledCanvas,
           oledCtx: oCtx,
@@ -736,6 +747,7 @@ const CabinetModel = (function () {
   function updateBatteryDisplay(stationId, slotId, soc, isCharging) {
     const slot = resolveSlot(stationId, slotId);
     if (!slot || !slot.batteryOledMesh || !slot.oledCtx) return;
+    slot.charging=!!isCharging;
 
     const ctx = slot.oledCtx;
     ctx.fillStyle = "#000";
@@ -768,6 +780,37 @@ const CabinetModel = (function () {
     return Object.values(stations).flatMap((st) => st.slots);
   }
 
+  function setDoor(stationId,id,open){const slot=resolveSlot(stationId,id);if(slot)slot.doorPivot.rotation.y=open?-Math.PI*0.55:0;}
+  function restorePhysical(stationId,id,state){
+    const slot=resolveSlot(stationId,id);if(!slot)return;
+    slot.hasBattery=!!state.hasBattery;slot.isEjected=!!state.isEjected;
+    slot.batteryGroup.visible=slot.hasBattery;
+    slot.batteryGroup.position.z=slot.isEjected?slot.ejectedZ:slot.normalZ;
+    setDoor(stationId,id,state.isDoorOpen);
+  }
+  function setTarget(stationId,id){for(const slot of getAllSlots())slot.targetOutline.visible=slot.stationId===stationId&&slot.slotId===id;}
+  function setCooling(stationId,id,on){const slot=resolveSlot(stationId,id);if(slot)slot.fan.visible=!!on;}
+  let displayTime=0;
+  function update(dt,reduced=false){displayTime+=dt;for(const slot of getAllSlots()){
+    if(slot.fan.visible&&!reduced)slot.fan.rotation.z-=dt*9;
+    if(slot.charging)slot.ledRingMat.emissiveIntensity=reduced?2.2:2.2+Math.sin(displayTime*4)*0.4;
+  }}
+  function animateInteraction(stationId,id,kind,reduced,done){
+    const slot=resolveSlot(stationId,id);if(!slot){done();return null;}
+    const tweens=[];let cancelled=false;
+    function tween(obj,to,ms,next){if(cancelled)return;if(reduced||typeof TWEEN==='undefined'){Object.assign(obj,to);next?.();return;}const t=new TWEEN.Tween(obj).to(to,ms).easing(TWEEN.Easing.Cubic.InOut).onComplete(()=>{if(!cancelled)next?.();}).start();tweens.push(t);}
+    const close=()=>tween(slot.doorPivot.rotation,{y:0},500,done);
+    if(kind==='insert'){
+      slot.batteryGroup.visible=true;slot.batteryGroup.position.z=1.15;
+      tween(slot.batteryGroup.position,{z:slot.normalZ},800,()=>{slot.hasBattery=true;close();});
+    }else if(kind==='take'){
+      tween(slot.batteryGroup.position,{z:1.15},800,()=>{slot.hasBattery=false;slot.batteryGroup.visible=false;close();});
+    }else if(kind==='eject'){
+      tween(slot.doorPivot.rotation,{y:-Math.PI*0.55},500,()=>tween(slot.batteryGroup.position,{z:slot.ejectedZ},800,()=>{slot.isEjected=true;done();}));
+    }else tween(slot.doorPivot.rotation,{y:kind==='open'?-Math.PI*0.55:0},500,done);
+    return ()=>{cancelled=true;tweens.forEach(t=>t.stop());};
+  }
+
   return {
     buildCabinet,
     buildStationCabinet,
@@ -779,6 +822,7 @@ const CabinetModel = (function () {
     setAlarmLight,
     getSlots,
     getAllSlots,
+    setDoor,setTarget,setCooling,update,animateInteraction,restorePhysical,
     getStation: (id) => stations[id],
     getStationConfigs: () => DEFAULT_CONFIGS,
   };

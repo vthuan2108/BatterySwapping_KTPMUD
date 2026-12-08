@@ -394,7 +394,8 @@ namespace BatterySwapping.App.Views.Admin
                     ShowCooldowns(slots, connection.Online);
                 } catch(Exception ex) { txtCooldownStatus.Text = "Không đọc được khóa nhiệt từ backend; chưa cho mở ngăn. " + ex.Message; }
                 icSlots.ItemsSource = slots;icSlots.IsEnabled=true;
-                if(AuthService.CurrentUser?.VaiTro=="KyThuatVien"){lblReadyBatteries.Text=$"{slots.Count(s=>s.CoPin&&s.SoC>=90&&s.NhietDo<45&&!s.KhoaBaoTri)} / {slots.Count} pin";lblActiveAlerts.Text=$"{slots.Count(s=>s.KhoaBaoTri||s.NhietDo>=55)} ngăn cần kiểm tra";}
+                var ready=await BssApi.Client.Get<List<string>>("batteries/available?station="+Uri.EscapeDataString(targetStation));lblReadyBatteries.Text=$"{ready.Count} / {slots.Count(s=>s.CoPin)} pin";
+                if(AuthService.CurrentUser?.VaiTro=="KyThuatVien"){lblActiveAlerts.Text=$"{slots.Count(s=>s.KhoaBaoTri||s.NhietDo>=55)} ngăn cần kiểm tra";}
             }
             catch (Exception ex)
             {

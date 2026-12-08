@@ -58,9 +58,9 @@
                 <!-- Card 1: Doanh thu hôm nay -->
                 <Border x:Name="revenueCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="DOANH THU HÔM NAY" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="DOANH THU HOÀN TẤT · TOÀN MẠNG" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
                         <TextBlock x:Name="lblTodayRevenue" Text="0 đ" FontSize="22" FontWeight="Bold" Foreground="{StaticResource PrimaryDarkBrush}" Margin="0,6,0,0"/>
-                        <TextBlock Text="Đơn giá cố định: 25.000 đ/lượt" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                        <TextBlock Text="Phí theo chính sách khi khởi tạo phiên" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
 
@@ -76,9 +76,9 @@
                 <!-- Card 3: Pin sẵn sàng tại trạm -->
                 <Border Style="{StaticResource CardBorderStyle}" Margin="5,0,5,0">
                     <StackPanel>
-                        <TextBlock Text="PIN ĐÃ ĐẦY SẴN SÀNG (SoC ≥ 90%)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="PIN SẴN SÀNG CẤP TẠI TRẠM" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
                         <TextBlock x:Name="lblReadyBatteries" Text="0 / 8 pin" FontSize="22" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}" Margin="0,6,0,0"/>
-                        <TextBlock Text="Đạt chuẩn nhiệt độ &lt; 45°C" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                        <TextBlock Text="Đủ BMS, kết nối, vị trí và không giữ chỗ" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
 

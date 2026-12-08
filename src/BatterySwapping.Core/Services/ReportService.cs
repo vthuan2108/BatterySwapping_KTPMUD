@@ -18,6 +18,7 @@ namespace BatterySwapping.Core.Services
         public int TongSoPin { get; set; }
         public int SoPinKhaDung { get; set; }
         public int SoCanhBaoChuaXuLy { get; set; }
+        public decimal DaThuDangXuLy { get; set; }
     }
 
     /// <summary>
@@ -31,7 +32,6 @@ namespace BatterySwapping.Core.Services
         public SystemSummaryStats GetSummaryStats()
         {
             var stats = new SystemSummaryStats();
-            try
             {
                 // Tổng doanh thu & lượt đổi pin
                 string sqlGD = @"
@@ -49,26 +49,14 @@ namespace BatterySwapping.Core.Services
                 }
 
                 // Thống kê pin
-                string sqlPin = @"
-                    SELECT 
-                        COUNT(*) AS TongPin,
-                        SUM(CASE WHEN SoC >= 90.0 AND NhietDo < 45.0 AND TrangThai NOT IN (N'Loi', N'LoiQuaNhiet', N'DangSuDung') THEN 1 ELSE 0 END) AS PinKhaDung
-                    FROM dbo.Pin";
-                DataTable dtPin = DatabaseHelper.ExecuteDataTable(sqlPin);
-                if (dtPin.Rows.Count > 0)
-                {
-                    stats.TongSoPin = dtPin.Rows[0]["TongPin"] != DBNull.Value ? Convert.ToInt32(dtPin.Rows[0]["TongPin"]) : 0;
-                    stats.SoPinKhaDung = dtPin.Rows[0]["PinKhaDung"] != DBNull.Value ? Convert.ToInt32(dtPin.Rows[0]["PinKhaDung"]) : 0;
-                }
+                stats.TongSoPin=Convert.ToInt32(DatabaseHelper.ExecuteScalar("SELECT COUNT(*) FROM dbo.Pin"));
+                stats.SoPinKhaDung=new SqlStore(DatabaseHelper.ConnectionString).Read(db=>BatteryAvailability.Rows(db).Count);
+                stats.DaThuDangXuLy=Convert.ToDecimal(DatabaseHelper.ExecuteScalar("SELECT COALESCE(SUM(PhiDoiPin),0) FROM dbo.LichSuDoiPin WHERE TrangThai=N'DangXuLy'"));
 
                 // Cảnh báo chưa xử lý
                 string sqlCB = "SELECT COUNT(*) FROM dbo.CanhBaoIoT WHERE DaXuLy = 0";
                 object? resCB = DatabaseHelper.ExecuteScalar(sqlCB);
                 stats.SoCanhBaoChuaXuLy = (resCB != null && resCB != DBNull.Value) ? Convert.ToInt32(resCB) : 0;
-            }
-            catch
-            {
-                // Return default zeros
             }
             return stats;
         }

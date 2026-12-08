@@ -1,6 +1,23 @@
 const SceneView = (() => {
   let scene, camera, renderer, controls;
   const dom = {};
+  let cameraTweens=[];
+  function focus(point,reduced=false){
+    cameraTweens.forEach(t=>t.stop());cameraTweens=[];
+    const position={x:point.x,y:point.y+0.15,z:point.z+2.1};
+    const target={x:point.x,y:point.y,z:point.z};
+    for(const [object,value] of [[camera.position,position],[controls.target,target]]){
+      if(reduced||typeof TWEEN==='undefined')Object.assign(object,value);
+      else cameraTweens.push(new TWEEN.Tween(object).to(value,600).easing(TWEEN.Easing.Cubic.Out).start());
+    }
+  }
+  function overview(reduced=false){
+    cameraTweens.forEach(t=>t.stop());cameraTweens=[];
+    for(const [object,value] of [[camera.position,{x:0,y:1.6,z:7.5}],[controls.target,{x:0,y:0.4,z:0}]]){
+      if(reduced||typeof TWEEN==='undefined')Object.assign(object,value);
+      else cameraTweens.push(new TWEEN.Tween(object).to(value,600).easing(TWEEN.Easing.Cubic.Out).start());
+    }
+  }
 
   function setupThreeScene() {
     const width = dom.container.clientWidth;
@@ -74,7 +91,7 @@ const SceneView = (() => {
     dom.container = container;
     setupThreeScene();
     setupLighting();
-    return { scene, camera, renderer, controls };
+    return { scene, camera, renderer, controls,focus,overview };
   }
 
   return { init };

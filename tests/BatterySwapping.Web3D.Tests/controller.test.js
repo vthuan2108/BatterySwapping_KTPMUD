@@ -12,6 +12,7 @@ function element(){return {dataset:{},style:{},classList:{toggle(){}},replaceChi
 const elements={};const storage=new Map();
 const context={Date:TestDate,URLSearchParams,location:{search:''},localStorage:{getItem(k){return storage.get(k)||null;},setItem(k,v){storage.set(k,v);},removeItem(k){storage.delete(k);}},sessionStorage:{getItem(){return null;},removeItem(){}},document:{getElementById(id){return elements[id]??=element();},createElement:element},MqttSync:{connected(){return true;},publish(...args){sent.push(args);}},BmsModel:Bms,CabinetModel:{setBatteryPresence(){},setBatteryEjected(){},setSlotLedColor(...args){leds.push(args);},updateBatteryDisplay(){},setAlarmLight(...args){alarms.push(args);},getStation(){return {slots:[{slotId:1,smokeAnchor:{x:0,y:0,z:0}}]};}},ParticleSystem:{isOverheating(){return false;},startOverheat(...args){smokeStarts.push(args);},stopOverheat(...args){smokeStops.push(args);}}};
 vm.createContext(context);
+vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/demoGuidance.js','utf8'),context);
 let source=fs.readFileSync('src/BatterySwapping.Web3D/js/simulatorController.js','utf8');
 source=source.replace('let backend = false;','let backend = true;');
 source=source.replace('return { init };','return {init, test:{handleCommand,returnOld,stationData,updateSafety,syncCooldowns,insertOld,takeNew,tick,resetSimulation,snapshotRefresh,render,visuals}};');
@@ -220,6 +221,51 @@ assert.match(getSafetyMetricText({id:1,batteryId:'M1',hasBattery:true,soc:50,soh
 assert.match(getSafetyMetricText({id:1,batteryId:'M2',hasBattery:true,soc:50,soh:90,temperature:30,voltage:72,current:0,isOverheated:true,isLocked:true,cooldownUntil:now+120000,stableUnder35Since:now-4000}),/4s\/10s/);
 assert.match(getSafetyMetricText({id:1,batteryId:'M3',hasBattery:true,soc:50,soh:90,temperature:65,voltage:72,current:0,isThermalRunaway:true,isSmokeDetected:true}),/CUT_OFF/);
 assert.match(getSafetyMetricText({id:1,batteryId:'M4',hasBattery:true,soc:50,soh:90,temperature:30,voltage:72,current:0,permanentLock:true,stableUnder35Since:now-10000}),/KHÓA VĨNH VIỄN/);
+
+// 6. Smoke severity + UI button ergonomics (re-trigger overheat during cooldown, hide suppress-emergency unless active)
+{
+  const normalSlot={id:1,batteryId:'UI1',hasBattery:true,soc:50,soh:90,temperature:30,voltage:72,current:10};
+  st.slots=[normalSlot];st.selectedSlot=1;render();
+  assert.equal(elements['suppress-emergency'].hidden,true,'suppress-emergency hidden when no runaway/smoke');
+  assert.equal(elements['overheat'].disabled,false,'overheat enabled on normal slot');
+
+  const hotSlot={id:1,batteryId:'UI2',hasBattery:true,soc:50,soh:90,temperature:60,voltage:72,current:0,isOverheated:true,isLocked:true,cooldownUntil:now+180000};
+  st.slots=[hotSlot];st.selectedSlot=1;render();visuals(st.id,hotSlot);
+  assert.equal(elements['overheat'].disabled,false,'overheat stays enabled during cooldown to test sliding 5m extension');
+  assert.equal(elements['suppress-emergency'].hidden,true,'suppress-emergency stays hidden on standard overheat');
+  assert.equal(smokeStarts.at(-1)[2],'overheat','standard overheat uses overheat smoke severity');
+
+  const runUiSlot={id:1,batteryId:'UI3',hasBattery:true,soc:50,soh:90,temperature:70,voltage:72,current:0,isOverheated:true,isLocked:true,isThermalRunaway:true,isSmokeDetected:true,permanentLock:true};
+  st.slots=[runUiSlot];st.selectedSlot=1;render();visuals(st.id,runUiSlot);
+  assert.equal(elements['suppress-emergency'].hidden,false,'suppress-emergency shown during active runaway/smoke');
+  assert.equal(elements['overheat'].disabled,true,'overheat disabled on runaway/permanentLock');
+  assert.equal(smokeStarts.at(-1)[2],'emergency','runaway/smoke uses emergency smoke severity');
+
+  // Verify ParticleSystem disables frustum culling so particles initialized at y=-999 always render
+  const added=[];
+  const pCtx={
+    THREE:{
+      BufferGeometry:class{constructor(){this.attributes={};}setAttribute(k,v){this.attributes[k]=v;}},
+      BufferAttribute:class{constructor(arr,itemSize){this.array=arr;this.itemSize=itemSize;this.needsUpdate=false;}},
+      CanvasTexture:class{constructor(){this.needsUpdate=false;}},
+      PointsMaterial:class{constructor(opts){Object.assign(this,opts);}},
+      Points:class{constructor(g,m){this.geometry=g;this.material=m;this.frustumCulled=true;}},
+      NormalBlending:1,
+      MathUtils:{lerp:(a,b,t)=>a+(b-a)*t}
+    },
+    document:{createElement:()=>({width:0,height:0,getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})})},
+    Math
+  };
+  vm.createContext(pCtx);
+  vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/particleSystem.js','utf8')+'\nglobalThis.ps=ParticleSystem;',pCtx);
+  pCtx.ps.init({add:obj=>added.push(obj)});
+  assert.equal(added.length,1);
+  assert.equal(added[0].frustumCulled,false,'ParticleSystem must disable frustumCulled so smoke renders');
+  pCtx.ps.startOverheat('TRAM-BK01_1',{clone:()=>({x:1,y:1,z:1})},'emergency');
+  assert.equal(pCtx.ps.getSeverity('TRAM-BK01_1'),'emergency');
+  pCtx.ps.update(0.016);
+  assert.equal(added[0].geometry.attributes.position.needsUpdate,true,'ParticleSystem spawns and updates smoke positions');
+}
 
 // Verify mqttSync.js emits isSmokeDetected & isThermalRunaway and clears isOverheated when cooled <55C
 const mqttPublished=[];

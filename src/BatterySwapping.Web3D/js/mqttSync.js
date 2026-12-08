@@ -1,6 +1,8 @@
 const MqttSync = (() => {
   let client = null;
   let sequence = 0;
+  let handedOver = false;
+  let reportStatus = () => {};
   const leases = {}; // stationId -> lease object
   let stationList = ["TRAM-BK01", "TRAM-CG02"];
   const clientId = (typeof localStorage !== "undefined" && localStorage.getItem("bss-device-client")) ||
@@ -16,7 +18,15 @@ const MqttSync = (() => {
       if (e.key && e.key.startsWith("bss-lease:") && e.newValue) {
         const st = e.key.replace("bss-lease:", "");
         try {
-          leases[st] = JSON.parse(e.newValue);
+          const next = JSON.parse(e.newValue);
+          // A different page has renewed ownership. Never adopt its device secret
+          // or let identical MQTT client IDs repeatedly disconnect each other.
+          if (leases[st]?.leaseId && next.leaseId && leases[st].leaseId !== next.leaseId) {
+            handedOver = true;
+            for (const id of Object.keys(leases)) delete leases[id];
+            const previous=client;client=null;previous?.end(true);
+            reportStatus(false,"Tab khác đã tiếp quản thiết bị. Tab này chỉ xem; tải lại để yêu cầu quyền điều khiển.");
+          }
         } catch {}
       }
     });
@@ -38,11 +48,15 @@ const MqttSync = (() => {
   }
 
   async function connect(stations, handler, onStatus) {
+    reportStatus=onStatus;
+    if(handedOver){onStatus(false,"Tab khác đã tiếp quản thiết bị; tab này chỉ xem.");return leases;}
     stationList = Array.isArray(stations) ? stations : [stations];
     const config = await json("device/config");
+    if(handedOver)return leases;
 
     // Acquire device leases for all stations
     for (const st of stationList) {
+      if(handedOver)return leases;
       try {
         const pendingReset=JSON.parse(localStorage.getItem("bss-reset:"+st)||"null");
         if(pendingReset){leases[st]={leaseId:pendingReset.leaseId};continue;}
@@ -50,9 +64,11 @@ const MqttSync = (() => {
           method: "POST",
           body: JSON.stringify({ stationId: st, clientId }),
         });
+        if(handedOver)return leases;
         leases[st] = l;
         if (typeof localStorage !== "undefined") localStorage.setItem("bss-lease:" + st, JSON.stringify(l));
       } catch (err) {
+        if(handedOver)return leases;
         const savedLease = typeof localStorage !== "undefined" && JSON.parse(localStorage.getItem("bss-lease:" + st) || "null");
         if (savedLease) {
           leases[st] = savedLease;
@@ -62,6 +78,7 @@ const MqttSync = (() => {
       }
     }
 
+    if(handedOver)return leases;
     client = mqtt.connect(config.brokerUrl, {
       clientId: "bss_sim_" + clientId,
       username: config.username,
@@ -165,6 +182,7 @@ const MqttSync = (() => {
     clientId: () => clientId,
     leaseId: (st) => leases[st || stationList[0]]?.leaseId,
     applyLease: (st, leaseId) => {
+      if(handedOver)return;
       leases[st] = { ...leases[st], leaseId };
       try { if (typeof localStorage !== "undefined") localStorage.setItem("bss-lease:" + st, JSON.stringify(leases[st])); } catch {}
     },

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.IO;
 using BatterySwapping.App.Models;
 using BatterySwapping.Client;
 using BatterySwapping.Contracts;
@@ -10,8 +11,12 @@ public static class BssApi
     public static event Action<string>? ConnectionError;
     public static void ReportError(Exception e)=>ConnectionError?.Invoke(e.Message);
     public static ApiClient Client {get;private set;}=new();
-    public static string Url {get;private set;}="http://127.0.0.1:5080";
+    public static string Url {get;private set;}=(Environment.GetEnvironmentVariable("BSS_API_URL")??"http://127.0.0.1:5080").TrimEnd('/');
     public static void Configure(string url){if(url.TrimEnd('/')==Url)return;var uri=new Uri(url);if(!uri.IsLoopback)throw new InvalidOperationException("Chỉ sử dụng backend cục bộ.");Client.Dispose();Client=new ApiClient(url);Url=url.TrimEnd('/');}
+    static readonly PersistentRequestKeys RequestKeys=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BSS","requests"));
+    public static string OperationKey(string action)=>Url+":"+Client.User?.Id+":"+action;
+    public static string RequestKey(string action)=>RequestKeys.Get(OperationKey(action));
+    public static void CompleteRequest(string action)=>RequestKeys.Complete(OperationKey(action));
     public static object Body(object value)=>value.GetType().GetProperties().Where(p=>p.CanRead&&(p.PropertyType.IsValueType||p.PropertyType==typeof(string))).ToDictionary(p=>p.Name,p=>p.GetValue(value));
     public static async Task Command(string station,string command,int? slot=null,string? battery=null,string? inspectionReport=null)
     {
@@ -61,7 +66,6 @@ public static class BssApi
             return $"Ngăn #{slot} quá nhiệt lần {active.IncidentCount}: chỉ Admin được xác nhận reset sau tối thiểu 5 phút thực và nhiệt độ dưới 35°C ổn định 10 giây. Kỹ thuật viên không được mở khóa.";
         return null;
     }
-    static readonly Dictionary<string,string> MaintenanceKeys=new();
     public static async Task Maintenance(string station,int slot,string action,string? battery,string note,string? inspectionReport=null)
     {
         if (action == "RESET_ALARM")
@@ -70,33 +74,23 @@ public static class BssApi
             if (reason != null) throw new InvalidOperationException(reason);
         }
         string operation=$"{AuthService.CurrentUser?.MaTK}:{station}:{slot}:{action}:{battery}:{note}:{inspectionReport}";
-        if(!MaintenanceKeys.TryGetValue(operation,out var key))MaintenanceKeys[operation]=key=Guid.NewGuid().ToString();
-        MaintenanceOrder order;
-        try
-        {
-            order=await Client.Post<MaintenanceOrder>("maintenance",new MaintenanceOrderRequest(station,slot,action,battery,note,key,inspectionReport));
-        }
-        catch
-        {
-            MaintenanceKeys.Remove(operation);
-            throw;
-        }
+        string key=RequestKey("maintenance:"+operation);
+        var order=await Client.Post<MaintenanceOrder>("maintenance",new MaintenanceOrderRequest(station,slot,action,battery,note,key,inspectionReport));
         if(order.Status is "Failed" or "Cancelled")
         {
-            MaintenanceKeys.Remove(operation);
-            throw new InvalidOperationException($"Phiếu {order.Id}: {order.Status}; kiểm tra thiết bị.");
+            throw new InvalidOperationException($"Phiếu {order.Id}: {order.Status}. Mở Phiếu bảo trì để đối soát/gửi lại phiếu thất bại; không tạo phiếu mới.");
         }
         if(order.Status=="Completed")
         {
-            MaintenanceKeys.Remove(operation);
+            CompleteRequest("maintenance:"+operation);
             return;
         }
         var until=DateTime.UtcNow.AddSeconds(12);
         while(DateTime.UtcNow<until)
         {
             var cmd=await Client.Get<DeviceCommand>($"commands/{order.CommandId}");
-            if(cmd.Status=="Completed"){MaintenanceKeys.Remove(operation);return;}
-            if(cmd.Status is "Failed" or "Cancelled"){MaintenanceKeys.Remove(operation);throw new InvalidOperationException($"Phiếu {order.Id}: {cmd.Status}; kiểm tra thiết bị.");}
+            if(cmd.Status=="Completed"){CompleteRequest("maintenance:"+operation);return;}
+            if(cmd.Status is "Failed" or "Cancelled")throw new InvalidOperationException($"Phiếu {order.Id}: {cmd.Status}. Mở Phiếu bảo trì để đối soát/gửi lại, không tạo phiếu mới.");
             await Task.Delay(400);
         }
         throw new InvalidOperationException($"Phiếu {order.Id} / lệnh {order.CommandId} đang chờ xác nhận. Gửi lại cùng thông tin để tra cứu, không tạo lệnh mới.");
@@ -109,7 +103,7 @@ public class AuthService
     public static TaiKhoan? CurrentUser {get;private set;}
     public async Task<Operation> Login(string username,string password){try{await BssApi.Client.Login(username,password);var u=BssApi.Client.User!;CurrentUser=new TaiKhoan{MaTK=u.Id,TenDangNhap=u.Username,HoTen=u.Name,VaiTro=u.Role};return new(true);}catch(Exception e){CurrentUser=null;return new(false,e.Message);}}
     public async Task<Operation> KioskLogin(string identifier){try{await BssApi.Client.KioskLogin(identifier);var u=BssApi.Client.User!;CurrentUser=new TaiKhoan{MaTK=u.Id,TenDangNhap=u.Username,HoTen=u.Name,VaiTro=u.Role};return new(true);}catch(Exception e){return new(false,e.Message);}}
-    public async Task Logout(){try{await BssApi.Client.Post<JsonElement>("auth/logout",new{});}catch{}CurrentUser=null;}
+    public async Task Logout(){try{await BssApi.Client.Logout();}finally{CurrentUser=null;}}
 }
 public class StationService
 {
@@ -130,7 +124,7 @@ public class StationService
             await BssApi.Command(station,"UNLOCK_MAINTENANCE",number);
     }
 }
-public class SystemSummaryStats {public decimal TongDoanhThu{get;set;}public decimal DoanhThuHomNay{get;set;}public int TongLuotDoiPin{get;set;}public int TongSoPin{get;set;}public int SoPinKhaDung{get;set;}public int SoCanhBaoChuaXuLy{get;set;}}
+public class SystemSummaryStats {public decimal DaThuDangXuLy{get;set;}public decimal TongDoanhThu{get;set;}public decimal DoanhThuHomNay{get;set;}public int TongLuotDoiPin{get;set;}public int TongSoPin{get;set;}public int SoPinKhaDung{get;set;}public int SoCanhBaoChuaXuLy{get;set;}}
 public class ReportService
 {
     public Task<SystemSummaryStats> GetSummaryStats()=>BssApi.Client.Get<SystemSummaryStats>("reports/summary");
@@ -147,7 +141,7 @@ public class ReportService
         if(m.Contains("Chuyển khoản",StringComparison.OrdinalIgnoreCase))return "ChuyenKhoan";
         return m;
     }
-    public async Task<Operation> TopUpWallet(int id,decimal amount,string method,string? requestId=null){try{var normalizedMethod=NormalizePaymentMethod(method);var p=await BssApi.Client.Post<PaymentRequest>("payments",new CreatePaymentRequest(amount,requestId??Guid.NewGuid().ToString(),id,normalizedMethod));if(AuthService.CurrentUser?.VaiTro=="Admin"&&p.Status=="Pending"){await BssApi.Client.Post<PaymentRequest>($"payments/{p.Id}/result",new PaymentResultRequest("Succeeded"));}return new(true);}catch(Exception e){return new(false,e.Message);}}
+    public async Task<Operation> TopUpWallet(int id,decimal amount,string method,string? requestId=null){try{var normalizedMethod=NormalizePaymentMethod(method);var p=await BssApi.Client.Post<PaymentRequest>("payments",new CreatePaymentRequest(amount,requestId??BssApi.RequestKey($"payment:{id}:{amount}:{normalizedMethod}"),id,normalizedMethod));return new(true);}catch(Exception e){return new(false,e.Message);}}
 }
 public class BatteryInspectionResult {public bool IsOverheated{get;set;}public bool IsDegraded{get;set;}public string HealthStatusDescription{get;set;}="";public string RecommendedAction{get;set;}="";}
 public class BatteryService
@@ -215,9 +209,8 @@ public class SwapService
         if(BssApi.Client.User?.Role!="KhachHang")throw new InvalidOperationException("Đăng nhập tài khoản khách hàng trước khi đổi pin.");
         var c=await BssApi.Client.Get<KhachHang>("wallet");
         string value=identifier.Trim();
-        bool match=value==c.SoDienThoai||value=="RFID:KH-"+c.MaKH;
-        if(Helpers.QrCodeHelper.TryParseQrPayload(value,out var id,out var phone))match=id==c.MaKH&&phone==c.SoDienThoai;
-        if(!match)throw new InvalidOperationException("Định danh không khớp tài khoản đang đăng nhập.");
+        if(value!=c.MaQR && value!=c.MaTheRFID)throw new InvalidOperationException("Mã không khớp hồ sơ đã đăng nhập hoặc đã thu hồi.");
+        await BssApi.Client.Recognize(value==c.MaTheRFID?"RFID":"QR",value);
         if(string.IsNullOrEmpty(c.MaPinDangMuon))throw new InvalidOperationException("Bạn chưa được bàn giao pin. Liên hệ admin để nhận pin lần đầu.");
         return c;
     }
