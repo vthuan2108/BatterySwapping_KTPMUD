@@ -4,9 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>BSS — Mô phỏng 3D Mạng Lưới 2 Trạm Đổi Pin</title>
-  <link rel="stylesheet" href="css/integrated.css?v=20261206_smoke_ui">
-  <link rel="stylesheet" href="css/guided-demo.css?v=20261208">
-  <link rel="stylesheet" href="css/desktop-panel.css?v=20261208">
+  <link rel="stylesheet" href="css/integrated.css?v=20261202_thermal_v2">
   <link rel="icon" href="data:,">
 </head>
 <body>
@@ -32,20 +30,13 @@
         </select>
         <span id="sim-time" class="sim-time-text">⏱️ 00:00</span>
       </div>
-      <div id="connection" class="status-pill" hidden>● Đang kết nối…</div><div class="connection-detail" role="status" aria-live="polite"><span id="backend-state">Backend: đang kết nối</span><span id="mqtt-state">MQTT: đang kết nối</span><span id="lease-state">Thiết bị: chỉ xem</span></div>
+      <div id="connection" class="status-pill" role="status" aria-live="polite">● Đang kết nối…</div>
     </div>
   </header>
 
   <main>
     <section id="scene-area" aria-label="Mô hình tủ pin 3D">
       <div id="canvas-container"></div>
-      <div class="scene-toolbar">
-        <button id="camera-overview" type="button">Toàn cảnh</button>
-        <button id="camera-target" type="button">Ngăn mục tiêu</button>
-        <label><input id="camera-auto" type="checkbox" checked> Tự chuyển camera</label>
-        <label><input id="reduced-motion" type="checkbox"> Giảm chuyển động</label>
-      </div>
-      <div id="scene-target" class="target-label" role="status">Chọn ngăn để xem BMS</div>
 
       <!-- Floating Hint guiding natural click on Kiosk -->
       <div class="scene-hint">
@@ -122,14 +113,93 @@
                     </div>
 
                     <div class="kiosk-pass-list">
- <div class="kiosk-pass-card" draggable="true" data-method="QR" data-code="" hidden>
-  <div class="pass-info"><strong class="pass-name"></strong><p class="pass-meta"></p><code class="pass-code"></code>
-  <button type="button" class="btn-quick-scan" data-method="QR" data-code="">Nhận diện mã của tôi</button></div>
- </div><p class="identifier-help">Đăng nhập bằng mật khẩu để xem mã đã được Admin cấp.</p>
-</div>
+                      <div class="kiosk-pass-card qr-pass-card" draggable="true" data-method="QR" data-code="BSS-QR-DRV01-AN">
+                        <div class="pass-visual qr-svg-box" aria-hidden="true">
+                          <svg viewBox="0 0 36 36" width="44" height="44">
+                            <rect width="36" height="36" rx="4" fill="#ffffff"/>
+                            <rect x="3" y="3" width="10" height="10" rx="1.5" fill="#0f172a"/>
+                            <rect x="5" y="5" width="6" height="6" fill="#ffffff"/>
+                            <rect x="6.5" y="6.5" width="3" height="3" fill="#0f172a"/>
+                            <rect x="23" y="3" width="10" height="10" rx="1.5" fill="#0f172a"/>
+                            <rect x="25" y="5" width="6" height="6" fill="#ffffff"/>
+                            <rect x="26.5" y="6.5" width="3" height="3" fill="#0f172a"/>
+                            <rect x="3" y="23" width="10" height="10" rx="1.5" fill="#0f172a"/>
+                            <rect x="5" y="25" width="6" height="6" fill="#ffffff"/>
+                            <rect x="6.5" y="26.5" width="3" height="3" fill="#0f172a"/>
+                            <path d="M16 4h4v3h-4zM15 10h3v5h-3zM20 11h2v4h-2zM4 16h6v3H4zM13 16h5v4h-5zM21 16h5v3h-5zM29 16h4v4h-4zM16 22h4v4h-4zM23 22h4v3h-4zM29 22h4v5h-4zM16 29h6v4h-6zM25 28h3v5h-3zM30 30h3v3h-3z" fill="#0f172a"/>
+                          </svg>
+                        </div>
+                        <div class="pass-info">
+                          <div class="pass-name-row">
+                            <strong>Nguyễn Văn An</strong>
+                            <span class="pass-user-tag">driver01</span>
+                          </div>
+                          <div class="pass-meta">Xe 29A1-12345 • PIN-009 • Ví 150.000 đ</div>
+                          <div class="pass-bottom-row">
+                            <code class="pass-code">BSS-QR-DRV01-AN</code>
+                            <button type="button" class="btn-quick-scan" data-method="QR" data-code="BSS-QR-DRV01-AN">⚡ Quét nhanh</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="kiosk-pass-card qr-pass-card" draggable="true" data-method="QR" data-code="BSS-QR-DRV02-BINH">
+                        <div class="pass-visual qr-svg-box" aria-hidden="true">
+                          <svg viewBox="0 0 36 36" width="44" height="44">
+                            <rect width="36" height="36" rx="4" fill="#ffffff"/>
+                            <rect x="3" y="3" width="10" height="10" rx="1.5" fill="#0f172a"/>
+                            <rect x="5" y="5" width="6" height="6" fill="#ffffff"/>
+                            <rect x="6.5" y="6.5" width="3" height="3" fill="#0284c7"/>
+                            <rect x="23" y="3" width="10" height="10" rx="1.5" fill="#0f172a"/>
+                            <rect x="25" y="5" width="6" height="6" fill="#ffffff"/>
+                            <rect x="26.5" y="6.5" width="3" height="3" fill="#0284c7"/>
+                            <rect x="3" y="23" width="10" height="10" rx="1.5" fill="#0f172a"/>
+                            <rect x="5" y="25" width="6" height="6" fill="#ffffff"/>
+                            <rect x="6.5" y="26.5" width="3" height="3" fill="#0284c7"/>
+                            <path d="M15 4h5v4h-5zM16 11h4v3h-4zM5 16h4v4H5zM12 15h4v5h-4zM19 16h6v3h-6zM28 15h5v4h-5zM16 21h3v5h-3zM21 21h5v4h-5zM28 22h5v3h-5zM15 29h4v4h-4zM22 28h6v5h-6zM30 28h3v5h-3z" fill="#0f172a"/>
+                          </svg>
+                        </div>
+                        <div class="pass-info">
+                          <div class="pass-name-row">
+                            <strong>Trần Thị Bình</strong>
+                            <span class="pass-user-tag">driver02</span>
+                          </div>
+                          <div class="pass-meta">Xe 29B1-67890 • PIN-010 • Ví 50.000 đ</div>
+                          <div class="pass-bottom-row">
+                            <code class="pass-code">BSS-QR-DRV02-BINH</code>
+                            <button type="button" class="btn-quick-scan" data-method="QR" data-code="BSS-QR-DRV02-BINH">⚡ Quét nhanh</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="kiosk-pass-card qr-pass-card is-invalid-demo" draggable="true" data-method="QR" data-code="BSS-QR-INVALID-999">
+                        <div class="pass-visual qr-svg-box invalid-qr" aria-hidden="true">
+                          <svg viewBox="0 0 36 36" width="44" height="44">
+                            <rect width="36" height="36" rx="4" fill="#fef2f2"/>
+                            <rect x="3" y="3" width="10" height="10" rx="1.5" fill="#991b1b"/>
+                            <rect x="5" y="5" width="6" height="6" fill="#fef2f2"/>
+                            <rect x="23" y="3" width="10" height="10" rx="1.5" fill="#991b1b"/>
+                            <rect x="25" y="5" width="6" height="6" fill="#fef2f2"/>
+                            <rect x="3" y="23" width="10" height="10" rx="1.5" fill="#991b1b"/>
+                            <rect x="5" y="25" width="6" height="6" fill="#fef2f2"/>
+                            <path d="M13 13l10 10M23 13L13 23" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
+                          </svg>
+                        </div>
+                        <div class="pass-info">
+                          <div class="pass-name-row">
+                            <strong>Thẻ lạ (Test lỗi)</strong>
+                            <span class="pass-user-tag invalid-tag">invalid</span>
+                          </div>
+                          <div class="pass-meta">Mã QR không hợp lệ • Mô phỏng từ chối</div>
+                          <div class="pass-bottom-row">
+                            <code class="pass-code">BSS-QR-INVALID-999</code>
+                            <button type="button" class="btn-quick-scan btn-quick-invalid" data-method="QR" data-code="BSS-QR-INVALID-999">⚡ Quét nhanh</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
 
                     <form id="qr-manual-form" class="kiosk-manual-form">
-                      <input id="qr-manual-code" type="text" placeholder="Dán mã QR đã được Admin cấp..." autocomplete="off">
+                      <input id="qr-manual-code" type="text" placeholder="Nhập mã QR thủ công (vd: BSS-QR-DRV01-AN)..." autocomplete="off">
                       <button id="qr-manual-submit" type="submit">Quét mã</button>
                     </form>
                   </div>
@@ -179,14 +249,74 @@
                     </div>
 
                     <div class="kiosk-pass-list">
- <div class="kiosk-pass-card" draggable="true" data-method="RFID" data-code="" hidden>
-  <div class="pass-info"><strong class="pass-name"></strong><p class="pass-meta"></p><code class="pass-code"></code>
-  <button type="button" class="btn-quick-scan" data-method="RFID" data-code="">Nhận diện mã của tôi</button></div>
- </div><p class="identifier-help">Đăng nhập bằng mật khẩu để xem mã đã được Admin cấp.</p>
-</div>
+                      <div class="kiosk-pass-card rfid-pass-card" draggable="true" data-method="RFID" data-code="RFID-AN-8801">
+                        <div class="pass-visual rfid-chip-box" aria-hidden="true">
+                          <svg viewBox="0 0 44 32" width="44" height="32" fill="none">
+                            <rect x="1" y="1" width="42" height="30" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+                            <rect x="6" y="9" width="12" height="10" rx="2" fill="#f59e0b"/>
+                            <path d="M9 9v10M15 9v10M6 14h12" stroke="#78350f" stroke-width="1"/>
+                            <path d="M26 12c1.8 1.8 1.8 6.2 0 8M30 9.5c3 3 3 10 0 13M34 7c4.2 4.2 4.2 13.8 0 18" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>
+                          </svg>
+                        </div>
+                        <div class="pass-info">
+                          <div class="pass-name-row">
+                            <strong>Nguyễn Văn An</strong>
+                            <span class="pass-user-tag">driver01</span>
+                          </div>
+                          <div class="pass-meta">Xe 29A1-12345 • PIN-009 • Ví 150.000 đ</div>
+                          <div class="pass-bottom-row">
+                            <code class="pass-code">RFID-AN-8801</code>
+                            <button type="button" class="btn-quick-scan" data-method="RFID" data-code="RFID-AN-8801">⚡ Chạm nhanh</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="kiosk-pass-card rfid-pass-card" draggable="true" data-method="RFID" data-code="RFID-BINH-8802">
+                        <div class="pass-visual rfid-chip-box" aria-hidden="true">
+                          <svg viewBox="0 0 44 32" width="44" height="32" fill="none">
+                            <rect x="1" y="1" width="42" height="30" rx="5" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
+                            <rect x="6" y="9" width="12" height="10" rx="2" fill="#f59e0b"/>
+                            <path d="M9 9v10M15 9v10M6 14h12" stroke="#78350f" stroke-width="1"/>
+                            <path d="M26 12c1.8 1.8 1.8 6.2 0 8M30 9.5c3 3 3 10 0 13M34 7c4.2 4.2 4.2 13.8 0 18" stroke="#34d399" stroke-width="1.8" stroke-linecap="round"/>
+                          </svg>
+                        </div>
+                        <div class="pass-info">
+                          <div class="pass-name-row">
+                            <strong>Trần Thị Bình</strong>
+                            <span class="pass-user-tag">driver02</span>
+                          </div>
+                          <div class="pass-meta">Xe 29B1-67890 • PIN-010 • Ví 50.000 đ</div>
+                          <div class="pass-bottom-row">
+                            <code class="pass-code">RFID-BINH-8802</code>
+                            <button type="button" class="btn-quick-scan" data-method="RFID" data-code="RFID-BINH-8802">⚡ Chạm nhanh</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="kiosk-pass-card rfid-pass-card is-invalid-demo" draggable="true" data-method="RFID" data-code="RFID-UNKNOWN-9999">
+                        <div class="pass-visual rfid-chip-box" aria-hidden="true">
+                          <svg viewBox="0 0 44 32" width="44" height="32" fill="none">
+                            <rect x="1" y="1" width="42" height="30" rx="5" fill="#1e1b1d" stroke="#ef4444" stroke-width="1.5"/>
+                            <rect x="6" y="9" width="12" height="10" rx="2" fill="#94a3b8"/>
+                            <path d="M26 11l10 10M36 11L26 21" stroke="#ef4444" stroke-width="2.2" stroke-linecap="round"/>
+                          </svg>
+                        </div>
+                        <div class="pass-info">
+                          <div class="pass-name-row">
+                            <strong>Thẻ lạ (Test lỗi)</strong>
+                            <span class="pass-user-tag invalid-tag">invalid</span>
+                          </div>
+                          <div class="pass-meta">Thẻ RFID chưa đăng ký • Mô phỏng từ chối</div>
+                          <div class="pass-bottom-row">
+                            <code class="pass-code">RFID-UNKNOWN-9999</code>
+                            <button type="button" class="btn-quick-scan btn-quick-invalid" data-method="RFID" data-code="RFID-UNKNOWN-9999">⚡ Chạm nhanh</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
 
                     <form id="rfid-manual-form" class="kiosk-manual-form">
-                      <input id="rfid-manual-code" type="text" placeholder="Dán mã RFID đã được Admin cấp..." autocomplete="off">
+                      <input id="rfid-manual-code" type="text" placeholder="Nhập mã RFID thủ công (vd: RFID-AN-8801)..." autocomplete="off">
                       <button id="rfid-manual-submit" type="submit">Quẹt thẻ</button>
                     </form>
                   </div>
@@ -240,7 +370,7 @@
                       </div>
 
                       <div style="margin-top:10px;font-size:11px;color:#94a3b8;line-height:1.4">
-                        • Ví và pin đang giữ được đọc từ backend sau khi đăng nhập.<br>
+                        • Ví: <strong style="color:#34d399">150.000 đ</strong> • Đang giữ: <strong>PIN-009</strong><br>
                         • Tài khoản kỹ thuật / admin dùng trên App Desktop.
                       </div>
                     </div>
@@ -256,18 +386,6 @@
     </section>
 
     <aside>
-      <div class="panel-heading"><div class="eyebrow">BSS · VẬN HÀNH THIẾT BỊ</div><h1>Bảng điều khiển</h1><p>Thực hiện đổi pin và theo dõi thiết bị theo từng bước.</p></div>
-      <div class="workspace-tabs" role="tablist" aria-label="Khu vực mô phỏng">
-        <button id="tab-swap" role="tab" aria-selected="true" aria-controls="aside-kiosk-view" type="button" class="active">Đổi pin</button>
-        <button id="tab-bms" role="tab" aria-selected="false" aria-controls="aside-bms-view" type="button">Thiết bị / BMS</button>
-      </div>
-      <section class="guided-flow" aria-label="Tiến trình đổi pin">
-        <ol id="guided-steps"></ol>
-        <strong id="guided-wait" role="status">Chờ khách hàng</strong>
-        <p id="guided-description">Mở Kiosk và xác thực để bắt đầu.</p>
-        <button id="guided-login" type="button">Mở Kiosk / Xác thực</button>
-<button type="button" id="profile-identification" hidden>Nhận diện QR / RFID của tôi</button>
-      </section>
       <!-- 1. BẢNG ĐỊNH HƯỚNG QUY TRÌNH KIOSK (Hiện che bên phải khi đăng nhập Kiosk) -->
       <div id="aside-kiosk-view" style="display:none">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--border-subtle);padding-bottom:10px;margin-bottom:12px">
@@ -279,7 +397,7 @@
         </div>
 
         <!-- Thông tin khách hàng & số dư ví -->
-        <div id="kiosk-customer-summary" class="kiosk-user-badge" hidden>
+        <div class="kiosk-user-badge">
           <div style="display:flex;align-items:center;gap:12px">
             <span style="font-size:26px">👤</span>
             <div>
@@ -323,7 +441,11 @@
         <div class="station-header-box">
           <div class="eyebrow">THIẾT BỊ / BMS GIẢ LẬP</div>
           <div style="margin:8px 0 12px 0">
-            <button id="aside-open-kiosk" type="button" class="btn-primary-kiosk" style="margin-top:0">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+              <button id="aside-btn-bk" class="station-tab active" style="justify-content:center;padding:7px 4px;font-size:11px">Trạm 1: Bách Khoa<br><small style="color:#7dd3fc">TRAM-BK01</small></button>
+              <button id="aside-btn-cg" class="station-tab cg" style="justify-content:center;padding:7px 4px;font-size:11px">Trạm 2: Cầu Giấy<br><small style="color:#34d399">TRAM-CG02</small></button>
+            </div>
+            <button id="aside-open-kiosk" type="button" class="btn-primary-kiosk">
               <span>🖥️</span> Mở Kiosk Đổi Pin Trạm Này
             </button>
           </div>
@@ -339,21 +461,14 @@
           <dl id="metrics"></dl>
         </div>
 
-        <details class="tools-card" aria-label="Công cụ giả lập thiết bị">
-          <summary>Công cụ demo thiết bị — mở để thao tác</summary>
-          <label class="tool-label" for="device-session">Phiên cần thao tác trên thiết bị</label>
-          <select id="device-session"><option value="">Chọn rõ phiên thiết bị cần thao tác</option></select>
-          <label class="tool-label" for="demo-scenario">Kịch bản hướng dẫn</label>
-          <select id="demo-scenario"><option value="success">Đổi pin thành công</option><option value="funds">Thiếu tiền</option><option value="bms">Pin không đạt</option><option value="heat">Quá nhiệt thường</option><option value="emergency">Khói / Thoát nhiệt</option><option value="offline">Mất kết nối</option></select>
-          <h3 id="scenario-title"></h3><p id="scenario-help" class="muted"></p>
-          <button id="demo-mqtt-toggle" type="button">Ngắt MQTT để thử mất kết nối</button>
+        <section class="tools-card" aria-label="Công cụ giả lập thiết bị">
           <div class="tools-title">CÔNG CỤ DEMO &amp; GIẢ LẬP SỰ CỐ</div>
           <p class="muted">Các nút dưới đây giả lập sự cố phần cứng thời gian thực; không can thiệp logic máy chủ.</p>
           <div class="tools-grid">
-            <button id="overheat" class="btn-danger">⚠️ Quá nhiệt 65°C</button>
-            <button id="runaway" class="btn-danger" style="background:rgba(153,27,27,0.45);border-color:rgba(239,68,68,0.8);color:#fecaca">🔥 Thoát nhiệt &amp; Khói</button>
-            <button id="cool" class="btn-success" style="grid-column:1 / -1">❄️ Bật quạt làm mát</button>
-            <button id="suppress-emergency" class="btn-success" hidden style="grid-column:1 / -1">🧯 Giả lập đã xử lý nguồn sự cố</button>
+            <button id="overheat" class="btn-danger">⚠️ Lỗi quá nhiệt 65°C</button>
+            <button id="cool" class="btn-success">❄️ Bật làm mát</button>
+            <button id="runaway" class="btn-danger" style="grid-column:1 / -1;background:rgba(153,27,27,0.38);border-color:rgba(239,68,68,0.75);color:#fecaca">🔥 Thoát nhiệt &amp; Khói</button>
+            <button id="suppress-emergency" class="btn-success" style="grid-column:1 / -1">Giả lập đã xử lý nguồn sự cố</button>
           </div>
           <button id="physical-action" class="btn-swap-physical" hidden style="margin-top:6px"></button>
           <button id="replacement-action" class="btn-swap-physical" hidden style="margin-top:6px"></button>
@@ -382,26 +497,21 @@
               • Nhấp trực tiếp vào hộc pin hoặc màn hình Kiosk trên mô hình 3D để tương tác nhanh.
             </p>
           </details>
-        </details>
+        </section>
       </div>
-      <details class="journal-card"><summary>Diễn tiến demo (tối đa 100 mục)</summary><ol id="demo-journal"></ol></details>
     </aside>
   </main>
 
-  <script src="js/three.min.js?v=20261206_smoke_ui"></script>
-  <script src="js/OrbitControls.js?v=20261206_smoke_ui"></script>
-  <script src="js/tween.umd.js?v=20261206_smoke_ui"></script>
-  <script src="js/mqtt.min.js?v=20261206_smoke_ui"></script>
-  <script src="js/cabinetModel.js?v=20261208"></script>
-  <script src="js/particleSystem.js?v=20261206_smoke_ui"></script>
-  <script src="js/bmsModel.js?v=20261206_smoke_ui"></script>
-  <script src="js/mqttSync.js?v=20261208_handover"></script>
-  <script src="js/sceneView.js?v=20261208"></script>
-  <script src="js/demoGuidance.js?v=20261208"></script>
-  <script src="js/demoScenarios.js?v=20261208"></script>
-  <script src="js/deviceMotion.js?v=20261208"></script>
-  <script src="js/demoPresentation.js?v=20261208"></script>
-  <script src="js/simulatorController.js?v=20261208"></script>
+  <script src="js/three.min.js?v=20261202_thermal_v2"></script>
+  <script src="js/OrbitControls.js?v=20261202_thermal_v2"></script>
+  <script src="js/tween.umd.js?v=20261202_thermal_v2"></script>
+  <script src="js/mqtt.min.js?v=20261202_thermal_v2"></script>
+  <script src="js/cabinetModel.js?v=20261202_thermal_v2"></script>
+  <script src="js/particleSystem.js?v=20261202_thermal_v2"></script>
+  <script src="js/bmsModel.js?v=20261202_thermal_v2"></script>
+  <script src="js/mqttSync.js?v=20261202_thermal_v2"></script>
+  <script src="js/sceneView.js?v=20261202_thermal_v2"></script>
+  <script src="js/simulatorController.js?v=20261202_thermal_v2"></script>
   <script>
     window.addEventListener('DOMContentLoaded', () => SimulatorController.init());
   </script>

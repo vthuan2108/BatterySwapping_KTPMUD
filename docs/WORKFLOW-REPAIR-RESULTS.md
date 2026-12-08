@@ -1,3 +1,5 @@
+> **Web3D đã hoàn tác:** giao diện và bộ mô phỏng được đưa về mốc `179435a` theo yêu cầu. Bảng hướng dẫn mới, khu phục hồi và các kiểm thử Chrome tương ứng bên dưới là lịch sử, không phải giao diện hiện tại. Phần nối đăng nhập vẫn tương thích API hiện có.
+
 # Sửa các luồng triển khai sau đối chiếu báo cáo
 
 Ngày 08/12/2026, ghi nhận thay đổi và kết quả kiểm thử của đợt sửa luồng nghiệp vụ. Đây là kết quả sửa phần mềm sau đợt phát hiện sai lệch trong `REPORT-IMPLEMENTATION-AUDIT.md`.

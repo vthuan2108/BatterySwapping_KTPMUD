@@ -93,8 +93,6 @@ assert.equal(runaway.lastHotAt,null);
 console.log('PASS Plan 2 BMS preventive hysteresis, sliding extension, 10s stability and runaway physics');
 // Source suppression must never act as a safety reset or instantly cool the battery.
 {
- const realNow=Date.now, frozenNow=realNow();Date.now=()=>frozenNow;
- try {
  const emergency={hasBattery:true,temperature:90,isThermalRunaway:true,isSmokeDetected:true,
    isOverheated:true,isLocked:true,emergencyCutoff:true,cooldownUntil:Date.now()+300000};
  const deadline=emergency.cooldownUntil;
@@ -107,5 +105,4 @@ console.log('PASS Plan 2 BMS preventive hysteresis, sliding extension, 10s stabi
  assert.equal(emergency.emergencyCutoff,true);
  assert.equal(emergency.isLocked,true);
  assert.equal(Bms.suppressEmergency(emergency),false,'source suppression is idempotent');
- } finally {Date.now=realNow;}
 }

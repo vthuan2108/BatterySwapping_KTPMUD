@@ -1,3 +1,5 @@
+> **Web3D đã hoàn tác:** giao diện và bộ mô phỏng được đưa về mốc `179435a` theo yêu cầu. Bảng hướng dẫn mới, khu phục hồi và các kiểm thử Chrome tương ứng bên dưới là lịch sử, không phải giao diện hiện tại. Phần nối đăng nhập vẫn tương thích API hiện có.
+
 # Web3D — demo có hướng dẫn
 
 Web3D tiếp tục dùng hai tủ Three.js và backend/MQTT hiện tại. Bảng điều khiển dùng cùng màu nền `#FBFBF9`, thẻ trắng và xanh lá `#15803D` với WPF (`Resources/AppStyles.xaml`). Không cần thư viện hoặc tài nguyên Internet mới.

@@ -38,7 +38,6 @@ const SimulatorController = (() => {
   };
   for(const id of STATION_IDS)stationData[id].resetting=!!localStorage.getItem("bss-reset:"+id);
 
-  for(const st of Object.values(stationData))for(const c of Object.values(st.commands))if(c.waitingForMotion)Object.assign(c,{waitingForMotion:false,queued:false,success:false,pending:true});
   let backend = false;
   let token = sessionStorage.getItem("bss-token");
   let user = null;
@@ -48,63 +47,9 @@ const SimulatorController = (() => {
   let updating = false;
   let currentFee = null;
   let isKioskMode = false;
-  let activeAuthTab = "password";
+  let activeAuthTab = "qr";
   let scanInFlight = false;
   let readerErrorTimer = null;
-  let guidedTab = "swap";
-  let manualMqtt = false;
-  function ownSession(st) {
-    if (!user?.customerId) return null;
-    if (session?.customerId === user.customerId && session.stationId === st.id) return session;
-    return DemoGuidance.selectSession(st.snapshot?.sessions,user,null,st.id);
-  }
-  function physicalSessionFor(st) {
-    return guidedTab === "swap" ? ownSession(st) : DemoGuidance.selectSession(st.snapshot?.sessions,null,st.toolSessionId,st.id);
-  }
-  function focusSlot(id) {
-    if(!view || !id)return;
-    const slot=CabinetModel.getStation(activeStationId)?.slots.find(x=>x.slotId===id);
-    if(!slot)return;
-    const point=new THREE.Vector3();slot.group.getWorldPosition(point);
-    view.focus?.(point,DeviceMotion.reduced);
-  }
-  function move(st,slot,kind,commit,commandId=null) {
-    if(!view){commit();return true;} // Core VM tests have no renderer; browser tests exercise movement.
-    if(st.motion || !st.leased || !backend || !MqttSync.connected() || st.resetting || st.cutOffLatched || slot.isLocked || BmsModel.locked(slot) || slot.temperature>45)return false;
-    const lease=MqttSync.leaseId(st.id);
-    st.motion={slotId:slot.id,commandId,lease};
-    const valid=()=>st.leased && !st.resetting && backend && MqttSync.connected() && MqttSync.leaseId(st.id)===lease &&
-      !st.cutOffLatched && !slot.isLocked && !BmsModel.locked(slot) && slot.temperature<=45 &&
-      (!commandId || !(st.snapshot?.commands||[]).some(c=>c.commandId===commandId&&['Cancelled','Failed'].includes(c.status)));
-    return DeviceMotion.run(st.id,kind,(_kind,reduced,done)=>CabinetModel.animateInteraction(st.id,slot.id,kind,reduced,done),valid,()=>{
-      st.motion=null;commit();render();
-    },()=>{
-      st.motion=null;
-      if(commandId && st.commands[commandId])Object.assign(st.commands[commandId],{waitingForMotion:false,success:false,pending:true});
-      // No physical event was committed: restore the last authoritative physical state.
-      CabinetModel.restorePhysical(st.id,slot.id,slot);
-      persist(st.id);notice('Thao tác bị ngắt. Giữ phiên; kết nối lại và đối soát trước khi tiếp tục.');render();
-    });
-  }
-  function performPhysical(st,s) {
-    if(!s || st.motion)return;
-    if(guidedTab==='swap' && s.customerId!==user?.customerId)return;
-    if(s.state==='AwaitingOldBattery')insertOld(st.id,s);
-    else if(s.state==='ReturningOldBattery')returnOld(st.id,s);
-    else if(s.charged)takeNew(st.id,s);
-  }
-  function bindPresentation() {
-    DemoPresentation.init({
-      setTab(name){guidedTab=name;isKioskMode=name==='swap';render();},
-      overview(){view?.overview?.(DeviceMotion.reduced);},
-      target(){focusSlot(DemoGuidance.target(physicalSessionFor(stationData[activeStationId])));},
-      selectSession(id){stationData[activeStationId].toolSessionId=id;render();},
-      async toggleMqtt(){manualMqtt=!manualMqtt;if(manualMqtt){MqttSync.disconnect();DeviceMotion.check();}else await acquire();$('demo-mqtt-toggle').textContent=manualMqtt?'Kết nối lại MQTT':'Ngắt MQTT để thử mất kết nối';render();}
-    });
-    $('guided-login').onclick=()=>openKioskModal(activeStationId);
-    $('profile-identification').onclick=()=>openKioskModal(activeStationId,true);
-  }
-
 
   const READER_DEFAULT_TEXT = {
     QR: "Kéo thẻ QR thả vào đầu đọc",
@@ -158,16 +103,6 @@ const SimulatorController = (() => {
     return method === "RFID" ? $("rfid-reader-status") : $("qr-reader-status");
   }
 
-  function renderProfileCards(wallet){
-    for(const method of ["QR","RFID"]){
-      const card=document.querySelector(`.kiosk-pass-card[data-method="${method}"]`);if(!card)continue;
-      const code=wallet?.[method==="QR"?"MaQR":"MaTheRFID"]||"";card.hidden=!code;card.dataset.code=code;
-      card.querySelector(".pass-name").textContent=wallet?.HoTen||"";
-      card.querySelector(".pass-meta").textContent=`Pin: ${wallet?.MaPinDangMuon||"Chưa nhận"} • Ví: ${Number(wallet?.SoDuVi||0).toLocaleString("vi-VN")} đ`;
-      card.querySelector(".pass-code").textContent=code;card.querySelector("button").dataset.code=code;
-      card.parentElement.querySelector(".identifier-help").textContent=code?"Mã nhận diện của tài khoản đang đăng nhập.":"Chưa có mã hiện hành. Liên hệ Admin để cấp mã; vẫn có thể đổi pin sau khi đăng nhập bằng mật khẩu.";
-    }
-  }
   function resetReaderState(method) {
     const methods = method ? [method] : ["QR", "RFID"];
     if (readerErrorTimer) {
@@ -249,7 +184,7 @@ const SimulatorController = (() => {
       return;
     }
 
-    if (!user || !token) { notice("Đăng nhập bằng tài khoản/mật khẩu trước; QR/RFID chỉ nhận diện đúng hồ sơ."); switchAuthTab("password"); return; }
+    if(!user || !token){switchAuthTab("password");notice("Đăng nhập tài khoản/mật khẩu trước khi nhận diện QR/RFID.");return;}
     scanInFlight = true;
     zone?.classList?.add?.("is-scanning");
     if (statusEl) {
@@ -269,22 +204,25 @@ const SimulatorController = (() => {
         throw apiResult.reason || Error("Mã QR hoặc thẻ RFID không hợp lệ.");
       }
 
-      const recognized = apiResult.value;
-      if (!recognized || recognized.role !== "KhachHang" || recognized.id !== user?.id) {
+      const r = {user:apiResult.value,token};
+      if (!r?.user || r.user.role !== "KhachHang") {
         throw Error("Kiosk yêu cầu tài khoản khách hàng. Quản trị dùng Desktop.");
       }
 
       zone?.classList?.remove?.("is-scanning", "is-error");
       zone?.classList?.add?.("is-success");
-      const successText = "✓ Mã khớp tài khoản: " + recognized.name;
+      const successText = "✓ Xác thực thành công: " + r.user.name;
       if (statusEl) statusEl.textContent = successText;
       notice(successText);
       playReaderBeep("success");
 
       await delay(550);
 
+      token = r.token;
+      user = r.user;
+      sessionStorage.setItem("bss-token", token);
       closeKioskModal();
-      isKioskMode = true; guidedTab="swap";
+      isKioskMode = true;
       zoomToStationFront(activeStationId);
       await refresh();
     } catch (err) {
@@ -650,9 +588,6 @@ const SimulatorController = (() => {
           b.setAttribute("aria-label", `Chọn ngăn ${t.id} trạm ${st.id}`);
           b.onclick = () => {
             st.selectedSlot = t.id;
-            const target=physicalSessionFor(st);
-            if(DemoGuidance.target(target)===t.id)performPhysical(st,target);
-            else {guidedTab='bms';isKioskMode=false;}
             render();
           };
           return b;
@@ -669,7 +604,7 @@ const SimulatorController = (() => {
     const walletEl = $("wallet-balance");
     if (walletEl) {
       walletEl.textContent = user
-        ? `Ví: ${Number($("flow-info").dataset.balance || 0).toLocaleString("vi-VN")} đ · Giữ chỗ: ${Number($("flow-info").dataset.reserved || 0).toLocaleString("vi-VN")} đ · Khả dụng: ${Math.max(0,Number($("flow-info").dataset.balance || 0)-Number($("flow-info").dataset.reserved || 0)).toLocaleString("vi-VN")} đ`
+        ? `Ví hiện tại: ${Number($("flow-info").dataset.balance || 0).toLocaleString("vi-VN")} đ`
         : "";
     }
 
@@ -682,14 +617,12 @@ const SimulatorController = (() => {
     const asideBms = $("aside-bms-view");
     const asideKiosk = $("aside-kiosk-view");
     if (asideBms && asideKiosk) {
-      const showKioskAside = guidedTab === "swap";
+      const showKioskAside = !!(user && isKioskMode);
       asideBms.style.display = showKioskAside ? "none" : "block";
       asideKiosk.style.display = showKioskAside ? "block" : "none";
     }
 
     const kioskAsideTitle = $("kiosk-aside-title");
-    if($('kiosk-customer-summary'))$('kiosk-customer-summary').hidden=!user;
-    if($('swap-step-card'))$('swap-step-card').hidden=!user;
     if (kioskAsideTitle) {
       kioskAsideTitle.textContent = st.id === "TRAM-BK01" ? "Trạm 1: ĐH Bách Khoa (TRAM-BK01)" : "Trạm 2: Cầu Giấy (TRAM-CG02)";
     }
@@ -716,7 +649,7 @@ const SimulatorController = (() => {
     const startSwapBtn = $("start-swap");
     if (startSwapBtn) {
       startSwapBtn.hidden = !user || !!active;
-      startSwapBtn.disabled = !DemoGuidance.stationReady(st,backend,MqttSync.connected()) || currentFee === null;
+      startSwapBtn.disabled = st.resetting || !st.leased || !backend || !MqttSync.connected() || currentFee === null;
       startSwapBtn.textContent = currentFee === null ? "Đang tải phí dịch vụ…" : `BẮT ĐẦU ĐỔI PIN (${currentFee.toLocaleString("vi-VN")} đ)`;
     }
     const cancelSwapBtn = $("cancel-swap");
@@ -750,16 +683,18 @@ const SimulatorController = (() => {
     const kioskAction = $("kiosk-physical-action");
     if (action) {
       action.hidden = true;
-      action.disabled = st.resetting || !!st.motion || !st.leased || !backend || !MqttSync.connected();
+      action.disabled = st.resetting || !st.leased || !backend || !MqttSync.connected();
     }
     if (kioskAction) {
       kioskAction.style.display = "none";
-      kioskAction.disabled = st.resetting || !!st.motion || !st.leased || !backend || !MqttSync.connected();
+      kioskAction.disabled = st.resetting || !st.leased || !backend || !MqttSync.connected();
     }
 
-    const physicalSession = physicalSessionFor(st);
+    const physicalSession = (st.snapshot?.sessions || []).find(
+      (x) => x.state === "ReturningOldBattery" || x.state === "AwaitingOldBattery" || (x.charged && ["Dispensing", "NeedsAssistance"].includes(x.state))
+    );
 
-    if (physicalSession && !st.motion) {
+    if (physicalSession) {
       if (physicalSession.state === "ReturningOldBattery") {
         const t = st.slots.find((x) => x.id === physicalSession.returnSlot);
         if (t?.isDoorOpen && t.batteryId === physicalSession.oldBatteryId && !t.isLocked && !BmsModel.locked(t) && t.temperature <= 45) {
@@ -792,7 +727,7 @@ const SimulatorController = (() => {
         }
       } else {
         const t = st.slots.find((x) => x.id === physicalSession.receiveSlot);
-        if (DemoGuidance.ejectConfirmed(physicalSession,st.snapshot?.commands) && t?.isEjected && !t.isLocked && !BmsModel.locked(t) && t.temperature <= 45) {
+        if (t?.isEjected && !t.isLocked && !BmsModel.locked(t) && t.temperature <= 45) {
           const txt = `👉 [MÔ PHỎNG] Rút pin mới ${physicalSession.newBatteryId} từ Hộc #${t.id} & Đóng hộc`;
           if (action) {
             action.hidden = false;
@@ -811,7 +746,7 @@ const SimulatorController = (() => {
     const replacement = Object.entries(st.commands).find(([,c]) => c.waitingReplacement);
     const replaceAction = $("replacement-action");
     replaceAction.hidden = !replacement;
-    replaceAction.disabled = st.resetting || !!st.motion || !st.leased || !backend || !MqttSync.connected();
+    replaceAction.disabled = st.resetting || !st.leased || !backend || !MqttSync.connected();
     if(replacement) {
       const [id,c] = replacement;
       replaceAction.textContent = `[MÔ PHỎNG] Tháo pin cũ, lắp ${c.batteryId} vào ngăn #${c.slotNumber}, đóng cửa`;
@@ -832,55 +767,36 @@ const SimulatorController = (() => {
       };
     }
 
-    const activeRunaway = !!(s.isThermalRunaway || s.isSmokeDetected);
     const overheatBtn = $("overheat");
     if (overheatBtn) {
       const overheatLocked = BmsModel.locked(s);
-      overheatBtn.disabled = st.resetting || !st.leased || !s.hasBattery || activeRunaway || !!s.permanentLock;
-      overheatBtn.textContent = s.permanentLock
-        ? "⛔ Đã khóa vĩnh viễn"
-        : activeRunaway
-        ? "🔥 Đang thoát nhiệt"
-        : overheatLocked
-        ? "⚠️ Tái quá nhiệt 65°C (+5p)"
-        : "⚠️ Quá nhiệt 65°C";
+      overheatBtn.disabled = st.resetting || !st.leased || !s.hasBattery || overheatLocked;
+      overheatBtn.textContent = overheatLocked
+        ? (s.permanentLock ? "⛔ Đã khóa vĩnh viễn" : BmsModel.hardFault(s) ? "🔒 Quá nhiệt / Chờ Admin" : "🔒 Đang cách ly 5 phút")
+        : "⚠️ Lỗi quá nhiệt 65°C";
     }
     const coolBtn = $("cool");
     if (coolBtn) {
-      const fanForced = BmsModel.locked(s) || s.thermalPreventiveHold || s.temperature >= 45 || activeRunaway;
       coolBtn.disabled = st.resetting || !st.leased || !s.hasBattery;
-      coolBtn.textContent = activeRunaway
-        ? "❄️ Quạt tự động (không tắt được runaway)"
-        : BmsModel.locked(s)
-        ? "❄️ Quạt tự động (khóa an toàn nhiệt)"
+      coolBtn.textContent = BmsModel.locked(s)
+        ? "❄️ Đang làm mát (Khóa nhiệt)"
         : (s.thermalPreventiveHold || s.temperature >= 45)
-        ? "❄️ Quạt tự động (ngắt sạc <40°C)"
+        ? "❄️ Đang làm mát (Ngắt sạc <40°C)"
         : s.isCooling
-        ? "❄️ Tắt quạt làm mát"
-        : "❄️ Bật quạt làm mát";
-      coolBtn.dataset.forced = fanForced ? "1" : "0";
+        ? "❄️ Tắt làm mát"
+        : "❄️ Bật làm mát";
     }
     const runawayBtn = $("runaway");
     const suppressBtn = $("suppress-emergency");
-    if (suppressBtn) {
-      suppressBtn.hidden = !activeRunaway;
-      suppressBtn.disabled = st.resetting || !st.leased || !activeRunaway;
-    }
+    if(suppressBtn)suppressBtn.disabled=st.resetting || !st.leased || !(s.isThermalRunaway || s.isSmokeDetected);
     if (runawayBtn) {
+      const activeRunaway = !!(s.isThermalRunaway || s.isSmokeDetected);
       runawayBtn.disabled = st.resetting || !st.leased || !s.hasBattery || activeRunaway;
       runawayBtn.textContent = activeRunaway
         ? "🔥 Đang thoát nhiệt & khói (CUT_OFF)"
         : "🔥 Thoát nhiệt & Khói";
     }
 
-    if(view){
-      DemoPresentation.render({st,user,session:ownSession(st),tab:guidedTab,physical:physicalSession,backend,mqtt:MqttSync.connected(),focus:focusSlot});
-      $('guided-login').hidden=!!user;
-      $('profile-identification').hidden=!user || user.role!=="KhachHang";
-      let explanation=$('bms-explanation');if(!explanation){explanation=document.createElement('p');explanation.id='bms-explanation';explanation.className='bms-explanation';$('metrics').after(explanation);}
-      const reserved=(st.snapshot?.sessions||[]).some(x=>!DemoGuidance.ended(x)&&(x.returnSlot===s.id||x.receiveSlot===s.id));
-      explanation.textContent=!backend||!MqttSync.connected()?'Mất kết nối: dừng nghiệp vụ, bảo vệ nhiệt vẫn hoạt động.':!st.leased?'Simulator chỉ xem, không có quyền điều khiển.':s.permanentLock?'Pin bắt buộc thu hồi; không thể reset để dùng lại.':BmsModel.locked(s)?'Cách ly nhiệt: chờ đủ thời gian thực, dưới 35°C ổn định 10 giây và ACK.':s.isLocked?'Ngăn khóa bảo trì hoặc trạm đang dừng.':reserved?'Ngăn đang được giữ chỗ cho một phiên.':!s.hasBattery?'Ngăn trống, có thể dùng nhận pin khi backend giữ chỗ.':s.temperature>45?'Nhiệt vượt ngưỡng cấp pin demo.':s.soh<80?'SoH dưới 80%: pin không đạt điều kiện cấp.':s.soc<90?'SoC chưa đạt 90%: đang chờ sạc.':'BMS đạt ngưỡng demo; backend còn kiểm tra tài nguyên và quyền sở hữu.';
-    }
     const simTimeEl = $("sim-time");
     if (simTimeEl) {
       simTimeEl.textContent = `Thời gian mô phỏng ${Math.floor(simSeconds / 60)}:${String(Math.floor(simSeconds % 60)).padStart(2, "0")}`;
@@ -888,12 +804,8 @@ const SimulatorController = (() => {
   }
 
   function visuals(stationId, s) {
-    if(stationData[stationId].motion?.slotId!==s.id){
-      CabinetModel.setBatteryPresence(stationId,s.id,s.hasBattery,false);
-      CabinetModel.setBatteryEjected(stationId,s.id,!!s.isEjected,false);
-      CabinetModel.setDoor?.(stationId,s.id,s.isDoorOpen);
-    }
-    CabinetModel.setCooling?.(stationId,s.id,s.isCooling);
+    CabinetModel.setBatteryPresence(stationId, s.id, s.hasBattery, true);
+    CabinetModel.setBatteryEjected(stationId, s.id, !!s.isEjected, true);
 
     // Xác định màu LED viền quanh hộp pin theo yêu cầu:
     // 1. ĐỎ: Lỗi khẩn cấp hoặc quá nhiệt (s.temperature >= 55, BmsModel.hardFault, s.requiresAdmin)
@@ -932,12 +844,9 @@ const SimulatorController = (() => {
     const stObj = CabinetModel.getStation(stationId);
     const slotObj = stObj?.slots.find((x) => x.slotId === s.id);
 
-    const isEmergencySmoke = !!s.isSmokeDetected || !!s.isThermalRunaway;
-    const shouldEmitSmoke = s.temperature >= 55 || isEmergencySmoke;
-    const smokeSeverity = isEmergencySmoke ? "emergency" : "overheat";
-    const currentSeverity = typeof ParticleSystem.getSeverity === "function" ? ParticleSystem.getSeverity(emitterKey) : null;
-    if (shouldEmitSmoke && slotObj && (!ParticleSystem.isOverheating(emitterKey) || (currentSeverity && currentSeverity !== smokeSeverity))) {
-      ParticleSystem.startOverheat(emitterKey, slotObj.smokeAnchor, smokeSeverity);
+    const shouldEmitSmoke = s.temperature >= 55 || !!s.isSmokeDetected || !!s.isThermalRunaway;
+    if (shouldEmitSmoke && slotObj && !ParticleSystem.isOverheating(emitterKey)) {
+      ParticleSystem.startOverheat(emitterKey, slotObj.smokeAnchor);
     }
     if (!shouldEmitSmoke) {
       ParticleSystem.stopOverheat(emitterKey);
@@ -953,18 +862,9 @@ const SimulatorController = (() => {
     flush(stationId);
   }
 
-  function insertOld(stationId, s, moved=false) {
-    const station=stationData[stationId];
-    const movingSlot=station?.slots.find(x=>x.id===s.returnSlot);
-    if(view && !moved){
-      if(!movingSlot || !station.leased || station.motion)return;
-      const current=station.snapshot?.sessions.find(x=>x.id===s.id);
-      if(!current || DemoGuidance.ended(current))return;
-      if(!movingSlot.isDoorOpen || movingSlot.isLocked || BmsModel.locked(movingSlot) || movingSlot.hasBattery || movingSlot.temperature>45)return;
-      move(station,movingSlot,'insert',()=>insertOld(stationId,s,true));return;
-    }
+  function insertOld(stationId, s) {
     const st = stationData[stationId];
-    if (!st || !st.leased || st.resetting || st.pending.some((e) => e.sessionId === s.id && e.event === "OLD_INSERTED")) return;
+    if (!st || st.resetting || st.pending.some((e) => e.sessionId === s.id && e.event === "OLD_INSERTED")) return;
     if (!backend || !MqttSync.connected() || !st.snapshot?.sessions.some(x=>x.id===s.id && x.state==="AwaitingOldBattery")) return;
     const t = st.slots.find((x) => x.id === s.returnSlot);
     if (!t?.isDoorOpen || t.hasBattery || t.isLocked || BmsModel.locked(t)) return;
@@ -992,22 +892,12 @@ const SimulatorController = (() => {
     render();
   }
 
-  function takeNew(stationId, s, moved=false) {
-    const station=stationData[stationId];
-    const movingSlot=station?.slots.find(x=>x.id===s.receiveSlot);
-    if(view && !moved){
-      if(!movingSlot || !station.leased || station.motion)return;
-      const current=station.snapshot?.sessions.find(x=>x.id===s.id);
-      if(!current || DemoGuidance.ended(current))return;
-      if(!movingSlot.isDoorOpen || movingSlot.isLocked || BmsModel.locked(movingSlot) || !movingSlot.hasBattery || movingSlot.temperature>45 || movingSlot.batteryId!==s.newBatteryId)return;
-      if(!DemoGuidance.ejectConfirmed(s,station.snapshot?.commands))return;
-      move(station,movingSlot,'take',()=>takeNew(stationId,s,true));return;
-    }
+  function takeNew(stationId, s) {
     const st = stationData[stationId];
-    if (!st || !st.leased || st.resetting || st.pending.some((e) => e.sessionId === s.id && e.event === "NEW_TAKEN")) return;
+    if (!st || st.resetting || st.pending.some((e) => e.sessionId === s.id && e.event === "NEW_TAKEN")) return;
     if (!backend || !MqttSync.connected() || !st.snapshot?.sessions.some(x=>x.id===s.id && x.charged && ["Dispensing","NeedsAssistance"].includes(x.state))) return;
     const t = st.slots.find((x) => x.id === s.receiveSlot);
-    if (!t?.isEjected || t.batteryId!==s.newBatteryId || t.isLocked || BmsModel.locked(t) || t.temperature > 45) return;
+    if (!t?.isEjected || t.isLocked || BmsModel.locked(t) || t.temperature > 45) return;
 
     Object.assign(t, {
       hasBattery: false,
@@ -1026,16 +916,7 @@ const SimulatorController = (() => {
     render();
   }
 
-  function returnOld(stationId, session, moved=false) {
-    const station=stationData[stationId];
-    const movingSlot=station?.slots.find(x=>x.id===session.returnSlot);
-    if(view && !moved){
-      if(!movingSlot || !station.leased || station.motion)return;
-      const current=station.snapshot?.sessions.find(x=>x.id===session.id);
-      if(!current || DemoGuidance.ended(current))return;
-      if(!movingSlot.isDoorOpen || movingSlot.isLocked || BmsModel.locked(movingSlot) || !movingSlot.hasBattery || movingSlot.temperature>45 || movingSlot.batteryId!==session.oldBatteryId)return;
-      move(station,movingSlot,'take',()=>returnOld(stationId,session,true));return;
-    }
+  function returnOld(stationId, session) {
     const st = stationData[stationId];
     const slot = st?.slots.find(x => x.id === session.returnSlot);
     if (!st?.snapshot?.sessions.some(x => x.id === session.id && x.state === "ReturningOldBattery")) return;
@@ -1048,36 +929,6 @@ const SimulatorController = (() => {
   }
 
   function handleCommand(c) {
-    const st=stationData[c.stationId||activeStationId];
-    const kind=({UNLOCK_SLOT:'open',CLOSE_SLOT:'close',EJECT_BATTERY:'eject',RETURN_OLD_BATTERY:'open'})[c.command];
-    const slot=st?.slots.find(x=>x.id===c.slotNumber);
-    if(view && kind && st?.leased && !st.resetting && !st.commands[c.commandId] && slot && !slot.isLocked && !BmsModel.locked(slot) && slot.temperature<=45){
-      if(st.motion || !backend || !MqttSync.connected()){
-        st.commands[c.commandId]={waitingForMotion:true,queued:true,request:c,pending:true,success:false,slotNumber:c.slotNumber,sessionId:c.sessionId,batteryId:c.batteryId};persist(st.id);return;
-      }
-      if(c.command==='EJECT_BATTERY' && (slot.batteryId!==c.batteryId||slot.soc<90||slot.soh<80)){applyCommand(c);return;}
-      st.commands[c.commandId]={waitingForMotion:true,pending:true,slotNumber:c.slotNumber,sessionId:c.sessionId,batteryId:c.batteryId,success:false};persist(st.id);
-      if(!move(st,slot,kind,()=>{delete st.commands[c.commandId];applyCommand(c);},c.commandId)){
-        Object.assign(st.commands[c.commandId],{waitingForMotion:false,success:false,pending:true});persist(st.id);ack(st.id,c.commandId);
-      }
-      render();return;
-    }
-    applyCommand(c);
-    if(view)DeviceMotion.check();
-  }
-  function drainMechanical(){
-    if(!view || !backend || !MqttSync.connected())return;
-    for(const st of Object.values(stationData)){
-      if(st.motion || !st.leased || st.resetting)continue;
-      const entry=Object.entries(st.commands).find(([,c])=>c.queued);
-      if(!entry)continue;
-      const [id,c]=entry;
-      const cancelled=(st.snapshot?.commands||[]).some(x=>x.commandId===id&&['Cancelled','Failed'].includes(x.status));
-      if(cancelled){Object.assign(c,{queued:false,waitingForMotion:false,success:false,pending:true});persist(st.id);ack(st.id,id);continue;}
-      delete st.commands[id];handleCommand(c.request);
-    }
-  }
-  function applyCommand(c) {
     const targetStation = c.stationId || activeStationId;
     const st = stationData[targetStation];
     if (!st || !st.leased || st.resetting) return;
@@ -1214,7 +1065,7 @@ const SimulatorController = (() => {
   function ack(stationId, id) {
     const st = stationData[stationId];
     const c = st?.commands[id];
-    if (c && !c.waitingForMotion && !c.waitingForCooling && !c.waitingReplacement) {
+    if (c && !c.waitingForCooling && !c.waitingReplacement) {
       MqttSync.publish(stationId, "acks", st.slots, {
         event: "ACK",
         commandId: id,
@@ -1364,7 +1215,7 @@ const SimulatorController = (() => {
           !slot.isDoorOpen &&
           !slot.isEjected &&
           !BmsModel.locked(slot);
-        if (!isIdle || st.motion?.slotId===slot.id) continue;
+        if (!isIdle) continue;
 
         let changed = false;
         const nextBatId = n.maPinHienTai || null;
@@ -1462,9 +1313,7 @@ const SimulatorController = (() => {
           sessionStorage.removeItem("bss-request");
         }
         const wallet = await api("wallet");
-        renderProfileCards(wallet);
         $("flow-info").dataset.balance = wallet?.SoDuVi ?? 0;
-        $("flow-info").dataset.reserved = wallet?.ReservedBalance ?? 0;
       }
 
       const bothLeased = STATION_IDS.every((id) => stationData[id].leased);
@@ -1484,7 +1333,6 @@ const SimulatorController = (() => {
         token = null;
         session = null;
         sessionStorage.removeItem("bss-token");
-        renderProfileCards(null);
         backend = true;
         updateConnectionBadge("● CẦN ĐĂNG NHẬP LẠI", false);
         notice("Phiên đăng nhập hết hạn. Dữ liệu đổi pin vẫn được lưu tại server.");
@@ -1500,11 +1348,8 @@ const SimulatorController = (() => {
   }
 
   async function acquire() {
-    if(manualMqtt)return;
     try {
       const leases = await MqttSync.connect(STATION_IDS, handleCommand, (ok, text) => {
-        for(const id of STATION_IDS)stationData[id].leased=MqttSync.isLeased(id);
-        if(view){DeviceMotion.check();render();}
         updateConnectionBadge(ok ? "● TELEMETRY ONLINE (2 TRẠM)" : "● " + text.toUpperCase(), ok);
       });
       for (const id of STATION_IDS) {
@@ -1563,21 +1408,21 @@ const SimulatorController = (() => {
     }
   }
 
-  function openKioskModal(stId,identification=false) {
+  function openKioskModal(stId) {
     const targetStation = stId || activeStationId;
     if (targetStation !== activeStationId) {
       setActiveStation(targetStation, false);
     }
-    if (user && !identification) {
+    if (user) {
       // Đã đăng nhập: Chuyển thẳng sang Bảng định hướng Kiosk ở cột bên phải, không hiện pop-up che 3D
-      isKioskMode = true; guidedTab="swap";
+      isKioskMode = true;
       zoomToStationFront(activeStationId);
       render();
       return;
     }
     // Chưa đăng nhập: Mở pop-up xác thực Kiosk (QR / RFID / Tài khoản)
     zoomToKiosk(activeStationId);
-    switchAuthTab(user?"qr":"password");
+    switchAuthTab("qr");
     const modal = $("kiosk-modal");
     if (modal) modal.style.display = "flex";
     render();
@@ -1675,10 +1520,7 @@ const SimulatorController = (() => {
             setActiveStation(hitStation, false);
           }
           if (hitSlot) {
-            const targetStation=stationData[hitStation];targetStation.selectedSlot=hitSlot;
-            const target=physicalSessionFor(targetStation);
-            if(DemoGuidance.target(target)===hitSlot)performPhysical(targetStation,target);
-            else {guidedTab='bms';isKioskMode=false;}
+            stationData[hitStation].selectedSlot = hitSlot;
           }
           render();
           return;
@@ -1691,9 +1533,6 @@ const SimulatorController = (() => {
       requestAnimationFrame(animate);
       const dt = clock.getDelta();
       if (typeof TWEEN !== "undefined") TWEEN.update();
-      DeviceMotion.check();
-      drainMechanical();
-      CabinetModel.update?.(dt,DeviceMotion.reduced);
       ParticleSystem.update(dt);
       view.controls.update();
       view.renderer.render(view.scene, view.camera);
@@ -1702,7 +1541,6 @@ const SimulatorController = (() => {
   }
 
   function tick(elapsed) {
-    if(view)DeviceMotion.check();
     for(const id of STATION_IDS){
       const st=stationData[id];
       if(!st.leased || st.resetting)continue;
@@ -1712,7 +1550,6 @@ const SimulatorController = (() => {
       }
       updateSafety(st);flush(id);
     }
-    if(view)DeviceMotion.check();
     simSeconds+=elapsed*scale;
     render();
   }
@@ -1726,7 +1563,7 @@ const SimulatorController = (() => {
         if (!scanInFlight) switchAuthTab(tabBtn.dataset.authTab);
       });
     }
-    switchAuthTab(user?"qr":"password");
+    switchAuthTab("qr");
 
     // 2. Quick scan / tap buttons
     for (const btn of document.querySelectorAll(".btn-quick-scan")) {
@@ -1938,7 +1775,6 @@ const SimulatorController = (() => {
 
   async function init() {
     setupScene();
-    bindPresentation();
     setupKioskAuth();
 
     // Station Switcher Button listeners (Header & Aside)
@@ -2012,7 +1848,7 @@ const SimulatorController = (() => {
         sessionStorage.setItem("bss-token", token);
         notice("Đăng nhập thành công vào Kiosk.");
         closeKioskModal();
-        isKioskMode = true; guidedTab="swap";
+        isKioskMode = true;
         zoomToStationFront(activeStationId);
         await refresh();
       } catch (err) {
@@ -2023,7 +1859,7 @@ const SimulatorController = (() => {
     const closeKioskAside = $("btn-close-kiosk-aside");
     if (closeKioskAside) {
       closeKioskAside.onclick = () => {
-        isKioskMode = false; guidedTab="bms";
+        isKioskMode = false;
         zoomToOverview();
         render();
       };
@@ -2032,7 +1868,7 @@ const SimulatorController = (() => {
     const toggleBmsBtn = $("btn-toggle-bms-view");
     if (toggleBmsBtn) {
       toggleBmsBtn.onclick = () => {
-        isKioskMode = false; guidedTab="bms";
+        isKioskMode = false;
         zoomToOverview();
         render();
       };
@@ -2040,7 +1876,7 @@ const SimulatorController = (() => {
 
     $("start-swap").onclick = async () => {
       const st = stationData[activeStationId];
-      if (!DemoGuidance.stationReady(st,backend,MqttSync.connected()) || currentFee === null) return;
+      if (!st || st.resetting || !st.leased || !backend || currentFee === null) return;
       if (!confirm(`Đổi pin tại ${activeStationId} với phí ${currentFee.toLocaleString("vi-VN")} đ?`)) return;
       let key = sessionStorage.getItem("bss-request") || crypto.randomUUID();
       sessionStorage.setItem("bss-request", key);
@@ -2072,9 +1908,8 @@ const SimulatorController = (() => {
         token = null;
         user = null;
         session = null;
-        isKioskMode = false; guidedTab="bms";
+        isKioskMode = false;
         sessionStorage.removeItem("bss-token");
-        renderProfileCards(null);
         sessionStorage.removeItem("bss-request");
         zoomToOverview();
         render();
@@ -2085,25 +1920,26 @@ const SimulatorController = (() => {
       const st = stationData[activeStationId];
       if (!st || !st.leased || st.resetting) return;
       let s = st.slots.find((t) => t.id === st.selectedSlot);
-      if (!s?.hasBattery || s.isThermalRunaway || s.isSmokeDetected || s.permanentLock) return;
-      const alreadyLocked = BmsModel.locked(s);
+      if (!s?.hasBattery) return;
+      if (BmsModel.locked(s)) {
+        notice(
+          BmsModel.hardFault(s)
+            ? `Ngăn #${s.id} đã quá nhiệt lần ${s.incidentCount || 3}/3 và đang trong cách ly an toàn; sự cố hiện tại phải phục hồi hoàn toàn và được Admin xác nhận reset trước khi lần quá nhiệt tiếp theo được tính.`
+            : `Ngăn #${s.id} đang trong cách ly 5 phút; sự cố hiện tại phải phục hồi hoàn toàn (đủ 5 phút và < 35°C) trước khi lần quá nhiệt tiếp theo được tính.`
+        );
+        render();
+        return;
+      }
 
       s.temperature = 65;
       BmsModel.step(s, 0);
-      persist(activeStationId);
       MqttSync.publish(activeStationId, "alerts", st.slots, {
         event: "OVERHEAT",
         slotNumber: s.id,
         batteryId: s.batteryId,
       });
-      flush(activeStationId);
       visuals(activeStationId, s);
       render();
-      if (alreadyLocked) {
-        notice(
-          `Ngăn #${s.id} tái quá nhiệt 65°C — đã gia hạn trượt mốc cách ly thêm 5 phút thực và đặt lại cửa sổ ổn định < 35°C (không tăng số đợt sự cố).`
-        );
-      }
     };
 
     $("cool").onclick = () => {
@@ -2191,12 +2027,11 @@ const SimulatorController = (() => {
       notice("Đã dừng nguồn nhiệt và khói GIẢ LẬP. Nhiệt độ sẽ giảm theo mô hình; vẫn khóa cách ly và bắt buộc thay thu hồi pin. Trạm chưa được khôi phục.");
     };
 
-    const handoff=new URLSearchParams(location.hash.slice(1)).get("bss-ticket");
-    if(handoff){
+    const ticket=new URLSearchParams(location.hash.slice(1)).get("bss-ticket");
+    if(ticket){
       history.replaceState(null,"",location.pathname+location.search);
-      token=null;user=null;session=null;sessionStorage.removeItem("bss-token");sessionStorage.removeItem("bss-request");
-      try{const result=await api("auth/browser-exchange","POST",{ticket:handoff},null);token=result.token;user=result.user;sessionStorage.setItem("bss-token",token);}
-      catch(e){notice(e.message||"Không chuyển được đăng nhập. Mở lại Web3D từ ứng dụng.");}
+      token=null;user=null;sessionStorage.removeItem("bss-token");
+      try{const r=await api("auth/browser-exchange","POST",{ticket});token=r.token;user=r.user;sessionStorage.setItem("bss-token",token);}catch(e){notice(e.message);}
     }
     if (token) {
       try {
@@ -2204,7 +2039,6 @@ const SimulatorController = (() => {
       } catch {
         token = null;
         sessionStorage.removeItem("bss-token");
-        renderProfileCards(null);
       }
     }
 
