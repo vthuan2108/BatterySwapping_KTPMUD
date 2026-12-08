@@ -261,10 +261,6 @@
         <button id="tab-swap" role="tab" aria-selected="true" aria-controls="aside-kiosk-view" type="button" class="active">Đổi pin</button>
         <button id="tab-bms" role="tab" aria-selected="false" aria-controls="aside-bms-view" type="button">Thiết bị / BMS</button>
       </div>
-      <div id="station-paused-banner" class="recovery-card" hidden role="status">
-        <strong>Trạm đang dừng / bảo trì</strong><p>Chưa nhận lượt đổi pin mới. Vẫn xem được tủ, BMS và xử lý sự cố.</p>
-        <button type="button" id="open-station-recovery">Mở khu xử lý và khôi phục trạm</button>
-      </div>
       <section class="guided-flow" aria-label="Tiến trình đổi pin">
         <ol id="guided-steps"></ol>
         <strong id="guided-wait" role="status">Chờ khách hàng</strong>
@@ -343,47 +339,6 @@
           <dl id="metrics"></dl>
         </div>
 
-        <section class="recovery-card" aria-label="Vận hành và khôi phục trạm">
-          <h3>Vận hành và khôi phục trạm</h3>
-          <p id="recovery-summary" role="status"></p><p id="recovery-target"></p>
-          <details id="recovery-panel"><summary>Xử lý sự cố / bảo trì (Admin, kỹ thuật viên)</summary>
-            <p id="recovery-user"></p>
-            <form id="recovery-login">
-              <label>Tài khoản nhân viên<input id="recovery-username" autocomplete="username" required></label>
-              <label>Mật khẩu<input id="recovery-password" type="password" autocomplete="current-password" required></label>
-              <button type="submit">Đăng nhập vận hành</button>
-            </form>
-            <div id="recovery-controls" hidden>
-              <button type="button" id="recovery-refresh">Làm mới trạng thái</button><button type="button" id="recovery-logout">Đăng xuất nhân viên</button>
-              <p>Chọn ngăn ở danh sách BMS phía trên. Pin khói/thu hồi: dừng nguồn giả lập → đủ cách ly và mát ổn định → thay pin kho → đóng cảnh báo → khôi phục trạm. Khóa nhiệt không được mở thủ công.</p>
-              <details><summary>Ghi chú thêm (không bắt buộc)</summary>
-                <label>Ghi chú mô phỏng<textarea id="recovery-note" rows="2" maxlength="300" placeholder="Có thể để trống"></textarea></label>
-              </details>
-              <p>Chọn thao tác và bấm trực tiếp. Nhật ký yêu cầu được tạo tự động; hệ thống vẫn kiểm tra an toàn và chờ thiết bị xác nhận.</p>
-              <button type="button" id="recovery-reset">Yêu cầu reset lỗi nhiệt (Admin)</button>
-              <label>Pin thay thế trong kho<select id="recovery-battery"></select></label>
-              <p id="recovery-stock-help"></p>
-              <details id="recovery-stock-form"><summary>Admin: đăng ký pin kho mô phỏng để thay thế</summary>
-                <p>Đăng ký tài sản riêng, không tự sinh pin khi thay. Chỉ nhập số liệu giả lập của pin kho đã chuẩn bị.</p>
-                <label>Mã pin mới<input id="recovery-stock-id" maxlength="20" placeholder="VD: PIN-KHO-017"></label>
-                <label>SoC (%)<input id="recovery-stock-soc" type="number" min="90" max="100" value="95"></label>
-                <label>SoH (%)<input id="recovery-stock-soh" type="number" min="80" max="100" value="95"></label>
-                <label>Nhiệt độ giả lập (°C)<input id="recovery-stock-temp" type="number" min="-30" max="34.9" step="0.1" value="28"></label>
-                <button type="button" id="recovery-stock-create">Đăng ký pin kho mới (không tự thay)</button>
-              </details>
-              <button type="button" id="recovery-replace">Yêu cầu thay / thu hồi pin ngăn đang chọn</button>
-              <button type="button" id="recovery-unlock">Mở khóa bảo trì thông thường tại ngăn</button>
-              <label>Cảnh báo đang mở<select id="recovery-alert"></select></label>
-              <button type="button" id="recovery-resolve">Đóng cảnh báo sau kiểm tra</button>
-              <label>Phiếu bảo trì<select id="recovery-order"></select></label>
-              <button type="button" id="recovery-retry">Gửi lại phiếu Failed đã chọn</button>
-              <button type="button" id="recovery-restore">Yêu cầu khôi phục toàn trạm</button>
-              <pre id="recovery-tracking" aria-live="polite"></pre>
-            </div>
-            <p id="recovery-status" role="status" aria-live="polite"></p>
-          </details>
-        </section>
-
         <details class="tools-card" aria-label="Công cụ giả lập thiết bị">
           <summary>Công cụ demo thiết bị — mở để thao tác</summary>
           <label class="tool-label" for="device-session">Phiên cần thao tác trên thiết bị</label>
@@ -446,7 +401,6 @@
   <script src="js/demoScenarios.js?v=20261208"></script>
   <script src="js/deviceMotion.js?v=20261208"></script>
   <script src="js/demoPresentation.js?v=20261208"></script>
-  <script src="js/stationRecovery.js?v=20261208_recovery"></script>
   <script src="js/simulatorController.js?v=20261208"></script>
   <script>
     window.addEventListener('DOMContentLoaded', () => SimulatorController.init());

@@ -6,7 +6,7 @@ Web3D tiếp tục dùng hai tủ Three.js và backend/MQTT hiện tại. Bảng
 
 1. Chạy hệ thống theo README. Mở địa chỉ backend, mặc định `http://127.0.0.1:5080`.
 2. Kiểm tra ba trạng thái trên thanh đầu: Backend, MQTT, quyền điều khiển thiết bị. Một simulator chỉ xem không được thao tác tài sản.
-3. Chọn trạm, tab **Đổi pin**, chọn **Mở Kiosk / Xác thực**. Đăng nhập tài khoản khách hàng bằng mật khẩu; đầu đọc QR/RFID chỉ nhận diện đúng hồ sơ đã đăng nhập. Tài khoản mẫu chỉ điền thông tin, không bỏ qua xác thực.
+3. Chọn trạm, tab **Đổi pin**, chọn **Mở Kiosk / Xác thực**. Đăng nhập tài khoản khách hàng hoặc dùng đầu đọc giả lập hiện có. Tài khoản mẫu chỉ điền thông tin, không bỏ qua xác thực.
 4. Xem phí/ví do backend trả về rồi xác nhận đổi pin. Theo dõi sáu bước; viền trắng trên mô hình là ngăn mục tiêu, màu cảnh báo của ngăn vẫn được giữ.
 5. Khi thiết bị đã mở ngăn, bấm ngăn mục tiêu hoặc nút hướng dẫn để cắm pin cũ và đóng cửa. Chờ backend kiểm tra/thu phí và xác nhận lệnh cấp pin, rồi lấy pin mới theo cùng cách.
 6. Chỉ backend xác nhận sự kiện lấy pin và đóng cửa mới chuyển sang Hoàn tất. Không có nút đánh dấu hoàn tất thủ công.
@@ -23,7 +23,7 @@ Công cụ thiết bị yêu cầu chọn rõ phiên nếu muốn thao tác phi�
 
 Để gây nóng, chọn ngăn đang có pin rồi bấm **Quá nhiệt 65°C**. Quan sát ngắt sạc, cách ly và tự làm mát. Thời gian cách ly là thời gian thực, không bị rút ngắn bởi ×10/×60. Ngưỡng, thời gian ổn định và quy tắc yêu cầu Admin giữ theo nghiệp vụ hiện tại; đợt nâng giao diện không thay chúng.
 
-Với khói/thoát nhiệt, **Giả lập đã xử lý nguồn sự cố** chỉ dừng nguồn nhiệt/khói giả lập, không xóa khóa thu hồi hoặc phục hồi trạm. Thực hiện thay thu hồi và kiểm tra an toàn bằng WPF hoặc khu Vận hành và khôi phục trạm ngay trên tab Thiết bị / BMS.
+Với khói/thoát nhiệt, **Giả lập đã xử lý nguồn sự cố** chỉ dừng nguồn nhiệt/khói giả lập, không xóa khóa thu hồi hoặc phục hồi trạm. Thực hiện thay thu hồi và kiểm tra an toàn bằng WPF.
 
 **Ngắt MQTT** dùng để quan sát chặn nghiệp vụ trong khi bảo vệ nhiệt cục bộ vẫn chạy. Kết nối lại và chờ đọc trạng thái hiện có; không tự phát lại thao tác cấp pin. Tải lại trang không tạo phiên mới.
 
@@ -74,18 +74,3 @@ npm install --prefix .tools/web3d-tests playwright
 Nếu Chrome ở vị trí khác, thêm `-ChromePath`. Bộ chạy build cấu hình `RecoveryCheck`, dùng riêng API 5084, MQTT 18885, WebSocket 19003 và database kiểm thử có tên cố định ở trên. Nó xóa/tạo lại dữ liệu fixture trong database này giữa từng kịch bản, không dùng database vận hành. Chỉ chạy một bộ kiểm thử tại một thời điểm.
 
 Kết quả nằm tại `.runtime/web3d-recovery/browser-results.json`, ảnh lỗi nếu có, ảnh quá nhiệt/khói và log backend. Khi kết thúc, bộ chạy tự dừng đúng tiến trình do nó tạo (đối chiếu đường dẫn và thời điểm khởi động), kể cả khi bài kiểm tra thất bại. Không chạy các thao tác `Reset`/`Stop` thủ công trong lúc bộ kiểm thử đang chạy.
-
-## Trạm dừng hoặc bảo trì: xử lý ngay trên web
-
-Trạng thái TamDung được lưu ở backend, nên tải lại trang không tự mở trạm. Dừng đổi pin vẫn cho phép xem tủ/BMS và truy cập khu **Vận hành và khôi phục trạm**, nằm phía trên Công cụ demo.
-
-1. Chọn trạm và ngăn cần xử lý. Mở khu xử lý sự cố, đăng nhập Admin hoặc kỹ thuật viên. Đây là phiên nhân viên riêng, không thay tài khoản khách.
-2. Đọc lý do chặn và danh sách cảnh báo/phiếu. Nhiệt ≥35°C chưa cho khôi phục; chọn ngăn rồi bật quạt trong công cụ demo. Cách ly nhiệt vẫn đủ thời gian thực và ổn định liên tục, không mở khóa thủ công.
-3. Pin có khói/thoát nhiệt: dừng nguồn giả lập, chờ đủ cách ly, chọn pin kho đã đăng ký rồi bấm yêu cầu thay/thu hồi; ghi chú là tùy chọn. Nếu không có pin kho thì Admin dùng mục đăng ký pin kho mô phỏng riêng trên web hoặc chuẩn bị trên WPF; nhập rõ mã và BMS, thao tác đăng ký không tự thay pin.
-4. Khi lệnh đến simulator, mở Công cụ demo và bấm **Tháo pin cũ, lắp pin mới, đóng cửa**. Phiếu chỉ hoàn tất khi backend nhận ACK và snapshot đúng; ngăn vẫn khóa nếu trạm đang dừng.
-5. Đóng cảnh báo còn mở sau kiểm tra. Phiếu Failed rõ ràng có nút gửi lại; Pending/Sent/Unconfirmed tiếp tục đối soát, không coi là đã xong.
-6. Yêu cầu khôi phục toàn trạm. Backend kiểm tra cảnh báo, phiếu, nhiệt và vai trò; trạm từng có khói cần Admin và nhật ký yêu cầu mô phỏng được tự tạo, không yêu cầu gõ biên bản. Chỉ sau ACK trạng thái mới đổi HoatDong.
-
-Đăng xuất nhân viên khi kết thúc. Reset Simulation là công cụ riêng cho kịch bản, không thay quy trình xử lý/thu hồi pin sự cố.
-
-Kiểm thử chuỗi phục hồi trên database riêng bằng `scripts/Test-Web3D-Recovery.ps1 -StationRecovery` (cần Playwright và Chrome). Bài này quan sát đủ năm phút thực, không sửa deadline trong database; fixture vận hành không được dùng làm dữ liệu thử.

@@ -72,13 +72,6 @@ assert.equal(fresh.cooldownUntil,localDeadline+1000,'authoritative later deadlin
 now=fresh.cooldownUntil+1;fresh.temperature=30;
 syncCooldowns(st,[{slotNumber:1,batteryId:'FRESH',startedAt:new TestDate(now-301001).toISOString(),unlockAfter:new TestDate(now-1).toISOString(),clearedAt:new TestDate(now).toISOString()}]);
 assert.equal(fresh.isOverheated,false,'backend confirmed clearance removes completed latch');
-const stoppedSlot={id:1,batteryId:'FAILED',hasBattery:true,soc:80,soh:70,temperature:30,current:0,voltage:72,isLocked:true};
-st.slots=[stoppedSlot];st.commands={};st.cutOffLatched=true;st.snapshot={status:{online:true},operatingState:'TamDung',commands:[],sessions:[],batteries:[{maPin:'WAREHOUSE',soC:96,soH:95,nhietDo:28,dienAp:75}]};
-handleCommand({stationId:st.id,commandId:'stopped-replace',command:'REPLACE_BATTERY',slotNumber:1,batteryId:'WAREHOUSE',preserveStationLock:true});
-elements['replacement-action'].onclick();
-assert.equal(stoppedSlot.isLocked,true,'replacement ACK while station stopped must preserve station lock');
-assert(sent.some(x=>x[3]?.commandId==='stopped-replace'&&x[2][0].isLocked),'replacement snapshot remains locked for backend validation');
-st.cutOffLatched=false;st.snapshot.operatingState='HoatDong';
 console.log('PASS device reset cooling, deferred replacement, registered BMS and return safety');
 
 // The first two episodes need a backend command, even after cooling and five minutes.

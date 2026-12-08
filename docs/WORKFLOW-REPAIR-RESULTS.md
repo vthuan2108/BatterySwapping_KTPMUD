@@ -39,15 +39,3 @@ Web3D vẫn phục vụ hai trạm/tủ đã cấu hình, chưa sinh mô hình c
 2. Admin vào Hồ sơ, kho & đối soát → Công cụ demo: thanh toán; chọn đúng mã Pending, chọn kết quả. Khách làm mới sẽ thấy kết quả và số dư.
 3. Admin vào Mã QR / RFID, chọn khách và phương thức, cấp/đổi/thu hồi. Khách đã đăng nhập có thể đối chiếu mã ở WPF hoặc bấm Nhận diện QR / RFID của tôi trên Web3D.
 4. Khách tạo/chọn phiên ở WPF rồi bấm Mở tủ Web3D. Tab nhận đúng tài khoản; thao tác cắm/rút và ACK tiếp tục qua MQTT. Sau restart backend phải đăng nhập lại vì phiên tài khoản nằm trong RAM; phiên đổi pin/tài sản vẫn ở SQL.
-
-## Bổ sung luồng phục hồi trên web
-
-Sau phản hồi trạm bảo trì không thao tác được, đã bổ sung khu Vận hành và khôi phục trạm trên Web3D: đăng nhập nhân viên riêng, tạo/reset/retry phiếu, chọn pin kho, đóng cảnh báo và khôi phục có ACK. Admin có thao tác đăng ký tài sản kho mô phỏng riêng; kỹ thuật viên không được đăng ký. Banner trạm dừng vẫn cho chuyển sang xem/xử lý BMS.
-
-Sửa lỗi ACK thay pin tại trạm TamDung: simulator phải giữ khóa toàn trạm theo PreserveStationLock, thay vì gửi snapshot ngăn mở khóa làm backend từ chối phiếu. Kiểm thử Node tái hiện lỗi trước sửa rồi đạt sau sửa.
-
-Đã chạy Chrome trên BssArchitectureTests_Web3DRecovery: trạm dừng → đăng nhập vận hành trên web → xử lý cảnh báo và làm mát → khôi phục; sau đó gây khói, dừng nguồn giả lập, tải lại trang, quan sát cách ly **315,5 giây thực**, thay pin kho, phiếu Completed, đóng cảnh báo và khôi phục trạm. Không rút ngắn deadline, không thay dữ liệu vận hành; không có lỗi JavaScript chưa xử lý. Kiểm thử UI riêng xác nhận Admin đăng ký pin kho và kỹ thuật viên không thấy chức năng đó. Log tại `.runtime/report-audit/station-recovery-final.log`, `.runtime/report-audit/recovery-stock.log`; kết quả ở `.runtime/web3d-recovery/station-recovery-result.json`.
-
-DB vận hành được kiểm tra chỉ đọc: PIN-003 có khóa thu hồi do khói dù đã 28°C; không được reset để dùng lại. Chưa có pin kho rảnh nên cần Admin đăng ký/chuẩn bị tài sản thay thế. Dữ liệu này được giữ nguyên để xử lý có đối soát qua giao diện.
-
-Web3D demo đã bỏ ba ô biên bản bắt buộc: chỉ còn ghi chú tùy chọn. Nhật ký yêu cầu tự ghi rõ đang chờ kiểm tra/ACK, không khẳng định đã kiểm định thực tế. Chrome xác nhận nút khôi phục gửi được khi không nhập chữ, yêu cầu thay pin trả 202 với ghi chú trống; kiểm tra an toàn backend vẫn áp dụng. Log: .runtime/report-audit/recovery-optional-note.log.
