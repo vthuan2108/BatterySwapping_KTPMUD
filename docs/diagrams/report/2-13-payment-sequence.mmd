@@ -1,0 +1,21 @@
+sequenceDiagram
+ autonumber
+ actor K as Khách hàng
+ participant U as WPF
+ participant B as Backend
+ participant D as SQL Server
+ actor A as Admin / Cổng giả lập
+ K->>U: Nhập số tiền nạp
+ U->>B: POST /payments (requestId)
+ B->>D: Tạo Pending, chưa tăng ví
+ B-->>U: paymentId và trạng thái
+ A->>B: POST /payments/{id}/result
+ alt Succeeded
+  B->>D: Cùng transaction: cộng ví và lịch sử
+ else Failed / Cancelled
+  B->>D: Chốt kết quả, không cộng ví
+ end
+ B-->>A: Kết quả cuối đã lưu
+ U->>B: GET /payments và /wallet
+ B-->>U: Yêu cầu nạp và số dư mới
+ Note over B,D: Gửi lại kết quả không cộng lặp, không đổi trạng thái cuối

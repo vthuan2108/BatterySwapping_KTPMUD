@@ -4,7 +4,7 @@
 
 Hệ thống gồm ứng dụng quản lý WPF trên Windows, backend ASP.NET Core, SQL Server và mô phỏng tủ pin Web3D qua MQTT.
 
-Báo cáo Word cập nhật ngày 06/12/2026: [Báo cáo KTPMUD BSS — Đào Văn Thuận, 202414395](docs/reports/Bao_Cao_KTPMUD_BSS_Dao_Van_Thuan_202414395.docx).
+Báo cáo Word (sơ đồ Mermaid cập nhật ngày 08/12/2026): [Báo cáo KTPMUD BSS — Đào Văn Thuận, 202414395](docs/reports/Bao_Cao_KTPMUD_BSS_Dao_Van_Thuan_202414395.docx). Nguồn và hình xuất nằm trong [docs/diagrams/report](docs/diagrams/report/README.md).
 
 ## 1. Chức năng
 
@@ -17,7 +17,7 @@ Báo cáo Word cập nhật ngày 06/12/2026: [Báo cáo KTPMUD BSS — Đào V�
 | BMS mô phỏng | Theo dõi SoC, SoH, điện áp, dòng và nhiệt độ; tốc độ ×1/×10/×60; tự ngắt sạc và khóa an toàn khi quá nhiệt. |
 | Backend | Đăng nhập và phân quyền; giữ chỗ ví/ngăn/pin; thu phí đổi pin một lần; lưu phiên, lệnh, cảnh báo và phục hồi trạng thái dang dở. |
 
-Desktop WPF gọi API của backend. QR/RFID mô phỏng chỉ đối chiếu hồ sơ đã đăng nhập, không cấp token hoặc tự tạo tài khoản. RFID/khóa/BMS phần cứng thật, thanh toán ngân hàng, SMS và máy in chưa được tích hợp. Nạp tiền và trừ phí sử dụng **ví nội bộ demo**; mô hình BMS chưa được hiệu chỉnh bằng pin thật.
+WPF và Web3D đăng nhập bằng tài khoản/mật khẩu. QR/RFID mô phỏng chỉ nhận diện đúng hồ sơ đã đăng nhập; Admin cấp/đổi/thu hồi mã tại Hồ sơ, kho & đối soát → Mã QR / RFID. Mã đang hiệu lực của khách được tải từ backend, không dùng thẻ mẫu cố định. Nạp/trừ phí dùng **ví nội bộ demo**, chưa có ngân hàng; BMS/khóa, SMS và máy in thật chưa tích hợp. Xem [các luồng đã sửa và bằng chứng chạy](docs/WORKFLOW-REPAIR-RESULTS.md).
 
 ## 2. Kiến trúc
 
@@ -171,7 +171,7 @@ Có sẵn khi database đã nạp `Database/03_SampleSeedData.sql`:
 | Kỹ thuật viên | `tech01` | `123456` |
 | Khách hàng | `driver01`, `driver02` | `123456` |
 
-Mỗi tài khoản mở chức năng theo vai trò. Đổi pin yêu cầu đăng nhập khách hàng; nhập QR hoặc số điện thoại không thay thế xác thực.
+WPF/Web3D yêu cầu mật khẩu. QR/RFID không tự cấp token hoặc đổi tài khoản. Nút mở Web3D của WPF dùng vé một lần, hạn 60 giây, để chuyển đúng phiên đăng nhập; vé nằm trong fragment và được xóa ngay sau khi đọc.
 
 ## 7. Demo nhanh
 
@@ -194,7 +194,7 @@ Sau khi build Release, chạy từ thư mục gốc:
 dotnet run --project tests/BatterySwapping.ArchitectureTests -c Release --no-build
 # Nghiệp vụ có ghi, chỉ database kiểm thử riêng:
 dotnet run --project tests/BatterySwapping.ArchitectureTests -c Release --no-build -- --business
-node tests/BatterySwapping.Web3D.Tests/bms.test.js
+node --test tests/BatterySwapping.Web3D.Tests/*.test.js
 ```
 
 Kiểm thử XAML/điều hướng WPF chỉ chạy trên Windows:
@@ -210,6 +210,14 @@ pwsh -File scripts/Test-Integration.ps1
 ```
 
 Dừng phiên demo trước khi chạy tích hợp. Script sử dụng database riêng `BssArchitectureTests_20261121`; không chạy các bài kiểm thử có ghi lên database vận hành. Các project kiểm thử C# hiện là chương trình console, chạy bằng `dotnet run` như trên.
+
+Kiểm thử Web3D trên Chrome (cần Playwright đã chuẩn bị một lần):
+
+```powershell
+pwsh -File scripts/Test-Web3D-Recovery.ps1 -PlaywrightModule "$PWD/.tools/web3d-tests/node_modules/playwright"
+```
+
+Bộ này dùng database riêng `BssArchitectureTests_Web3DRecovery` và các cổng 5084/18885/19003; kiểm tra restart, ngắt MQTT, quá nhiệt/đổi lease giữa chuyển động và FPS khi có khói. Cách chuẩn bị, kết quả và phạm vi kiểm tra không Internet xem [hướng dẫn Web3D](docs/WEB3D_DEMO_GUIDE.md#chạy-lại-kiểm-thử-phục-hồi).
 
 ## 9. Lỗi thường gặp
 
@@ -232,7 +240,7 @@ Log do launcher ghi tại `.runtime/server.out.log`, `.runtime/server.err.log`, 
 
 ## Quy trình nghiệp vụ và nâng cấp
 
-Xem [nghiệp vụ và migration](docs/BUSINESS-WORKFLOWS.md) trước khi chạy với database đã có dữ liệu. Các API nạp ví trực tiếp, đăng nhập QR/điện thoại và HTTP giả xác nhận cắm/rút đã bị bỏ.
+Xem [nghiệp vụ và migration](docs/BUSINESS-WORKFLOWS.md) trước khi dùng database hiện hữu. `/auth/kiosk`, `/wallet/self-topup` và HTTP xác nhận cắm/rút đã bỏ; `/auth/kiosk-scan` và `/wallet/topup` vẫn tồn tại. Mọi nút nạp và endpoint tương thích wallet/topup chỉ tạo Pending. Admin chốt thành công/thất bại/hủy trong cổng thanh toán giả lập; chỉ thành công mới cộng ví, một lần.
 
 ### Khóa nhiệt tự động
 
@@ -247,3 +255,7 @@ Trong Web3D, mở **Công cụ demo thiết bị → Reset Simulation**. Nhập 
 Reset bị chặn khi trạm còn phiên đổi pin/bảo trì/lệnh chưa xác nhận. Yêu cầu reset bị mất phản hồi được thử lại cùng mã chống lặp, không random lại hai lần. Tải lại trang chỉ tiếp tục trạng thái đã lưu; không tự tạo một kịch bản mới. Bấm Reset mới bắt đầu kịch bản ngẫu nhiên mới.
 
 Mức sạc tăng theo số giây thực đã trôi qua, dòng sạc và dung lượng thiết kế lấy từ pin; dòng giảm khi gần đầy. Tốc độ mô phỏng chỉ nhân thời gian vật lý, không nhân đồng hồ khóa an toàn5 phút.
+
+### Bảng điều khiển Web3D
+
+Giao diện dùng nền trắng ngà và nút xanh lá cùng phong cách WPF, tách tab **Đổi pin** và **Thiết bị / BMS**. Có tiến trình sáu bước, camera theo ngăn mục tiêu, chuyển động cửa/pin, chế độ giảm chuyển động và nhật ký demo tối đa 100 mục. Công cụ gây sự cố và reset nằm trong khu demo thu gọn. Xem [hướng dẫn thao tác và kịch bản Web3D](docs/WEB3D_DEMO_GUIDE.md).

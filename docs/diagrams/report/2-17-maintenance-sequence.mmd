@@ -1,0 +1,17 @@
+sequenceDiagram
+ autonumber
+ actor T as Nhân viên
+ participant B as Backend
+ participant D as SQL Server
+ participant I as Web3D / MQTT
+ T->>B: Tạo REPLACE_BATTERY, pin kho, biên bản
+ B->>D: Kiểm tra điều kiện, giữ ngăn và pin
+ B-->>T: Phiếu và commandId
+ B->>I: Lệnh thay pin đúng mã đăng ký
+ Note over I: Chờ thao tác tháo/lắp mô phỏng
+ I-->>B: ACK + snapshot pin mới, cửa đóng
+ B->>D: Kiểm tra an toàn, cập nhật tài sản
+ Note over B,D: Pin cũ vào Quarantine, pin mới vào Cabinet
+ Note over B,D: Giữ khóa thu hồi của pin cũ, giữ trạm nếu đang dừng
+ T->>B: GET /maintenance (tìm phiếu theo id)
+ B-->>T: Completed hoặc tiếp tục chờ

@@ -1,0 +1,24 @@
+flowchart LR
+ subgraph S1["1 · KHỞI TẠO VÀ NHẬN PIN"]
+ direction TB
+ A(["Yêu cầu đổi pin"]) --> B{"Đủ điều kiện?"}
+ B -->|Không| X["Từ chối, nêu lý do"]
+ B -->|Có| C["SQL giữ tiền, ngăn và pin<br/>Chốt phí vào phiên"]
+ C --> D["UNLOCK_SLOT<br/>Chờ trả pin cũ"]
+ D --> E{"Cắm đúng pin<br/>và đóng cửa?"}
+ E -->|Hủy / Hết hạn| F["Đóng ngăn, chờ ACK<br/>Đối soát trước giải phóng"]
+ E -->|Có| G["MQTT OLD_INSERTED<br/>Xác nhận đã nhận tài sản"]
+ end
+ subgraph S2["2 · KIỂM TRA VÀ CẤP PIN"]
+ direction TB
+ H{"BMS và pin cấp<br/>còn hợp lệ?"}
+ H -->|Không| N["NeedsAssistance<br/>Giữ phiên và tài sản"]
+ H -->|Có| I["Thu phí một lần<br/>Ghi DangXuLy, xếp lệnh cấp"]
+ I --> J["ACK EJECT_BATTERY<br/>Chờ lấy pin mới"]
+ J --> K["Lấy pin, đóng cửa<br/>MQTT NEW_TAKEN hợp lệ"]
+ K --> L(["Completed<br/>Gán pin, hoàn tất và nhả giữ chỗ"])
+ I -. Lỗi / Mất kết nối .-> N
+ end
+ S1 -->|Sau khi nhận pin| S2
+ classDef warn fill:#fff7ed,stroke:#c2410c,color:#7c2d12;
+ class N,X warn;

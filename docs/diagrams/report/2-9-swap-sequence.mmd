@@ -1,0 +1,24 @@
+sequenceDiagram
+ autonumber
+ actor K as Khách hàng
+ participant U as WPF / Kiosk
+ participant B as Backend
+ participant D as SQL Server
+ participant I as Web3D / MQTT
+ K->>U: Chọn trạm và xác nhận
+ U->>B: POST /swaps (mã chống lặp)
+ B->>D: Kiểm tra và giữ chỗ nguyên tử
+ D-->>B: Phiên và phí đã chốt
+ B-->>U: Phiên chờ trả pin
+ B->>I: UNLOCK_SLOT (commandId)
+ I-->>B: ACK mở ngăn
+ K->>I: Cắm pin cũ, đóng cửa
+ I-->>B: OLD_INSERTED + sessionId + snapshot
+ B->>D: Nhận pin, kiểm tra BMS, trừ phí một lần
+ B->>I: EJECT_BATTERY
+ I-->>B: ACK cấp pin
+ K->>I: Rút pin mới và đóng cửa
+ I-->>B: NEW_TAKEN + snapshot
+ B->>D: Gán pin mới, hoàn tất, nhả giữ chỗ
+ U->>B: GET /swaps/{id}
+ B-->>U: Completed và lịch sử

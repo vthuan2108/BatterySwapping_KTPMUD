@@ -1,0 +1,19 @@
+flowchart TB
+ subgraph UI["GIAO DIỆN"]
+  W["WPF Desktop<br/>Admin · Kỹ thuật viên · Khách hàng"]
+ end
+ subgraph APP["BACKEND CỤC BỘ"]
+  A["ASP.NET Core .NET 8<br/>REST API /api/v1 · Phân quyền"]
+  C["Core<br/>Phiên đổi pin · Ví · An toàn · Outbox"]
+  A --> C
+ end
+ D[("SQL Server<br/>Tài sản · Giao dịch · Lịch sử")]
+ M["Mosquitto<br/>TCP 18883 · WebSocket 19001"]
+ V["Web3D / BMS mô phỏng<br/>Khóa ngăn · Cảm biến · Cắm/rút pin"]
+ W <-->|HTTP| A
+ C <-->|ADO.NET| D
+ C <-->|MQTT| M
+ M <-->|MQTT qua WebSocket| V
+ A -.->|Phục vụ tài nguyên / snapshot / lease| V
+ classDef store fill:#ecfdf5,stroke:#047857,color:#064e3b;
+ class D store;

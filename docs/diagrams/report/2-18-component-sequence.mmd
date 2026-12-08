@@ -1,0 +1,15 @@
+sequenceDiagram
+ participant U as WPF Desktop
+ participant B as Server / Core
+ participant D as SQL Server
+ participant M as Mosquitto
+ participant I as Web3D
+ U->>B: HTTP API + Bearer token
+ B->>D: Transaction: nghiệp vụ và outbox
+ B->>M: Publish DeviceCommand
+ M->>I: commands (QoS 1, không retain)
+ I->>M: telemetry / events / acks
+ M->>B: DeviceMessage có lease và sequence
+ B->>D: Lưu trạng thái và lịch sử
+ U->>B: Polling trạng thái
+ B-->>U: DTO hiện tại / kết quả đã xác nhận

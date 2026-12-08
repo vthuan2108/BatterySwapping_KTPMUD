@@ -1,4 +1,4 @@
-> **Cập nhật nghiệp vụ:** xem [hợp đồng và luồng mới](BUSINESS-WORKFLOWS.md). Các API cộng ví trực tiếp và đăng nhập định danh đã bị bỏ; dùng payments và đăng nhập mật khẩu.
+> **Cập nhật triển khai 08/12/2026:** QR/RFID chỉ nhận diện hồ sơ đã đăng nhập; mọi yêu cầu nạp đều Pending đến khi Admin chốt. Xem [kết quả sửa luồng](WORKFLOW-REPAIR-RESULTS.md).
 
 # Hợp đồng đang triển khai — v1
 
@@ -7,7 +7,14 @@
 | Method / URL | Request | Response |
 |---|---|---|
 | POST `/api/v1/auth/login` | `{username,password}` | 200 `{token,user:{id,username,name,role,customerId}}` |
+| POST `/api/v1/auth/kiosk-scan` | `{method,code}` | 200 UserInfo của đúng tài khoản khách đang đăng nhập; cần Bearer, không cấp token |
+| POST `/api/v1/wallet/topup` | `{amount,requestId}` | 202 Pending; đường tương thích, không tự cộng ví; chờ Admin chốt kết quả |
 | POST `/api/v1/auth/logout` | `{}` | 204; token bị thu hồi |
+| POST `/api/v1/auth/browser-ticket` | `{}` + Bearer | `{ticket,expiresAt}`; vé dùng một lần trong 60 giây |
+| POST `/api/v1/auth/browser-exchange` | `{ticket}` | `{token,user}`; không cần Bearer, vé bị tiêu thụ ngay |
+| POST `/api/v1/customers/{id}/identifiers` | `{method:"QR"/"RFID",action:"Issue"/"Rotate"/"Revoke",requestId}` | Admin; IdentifierRecord, chống lặp; mã cũ hết hiệu lực ngay |
+| GET `/api/v1/customers/{id}/identifiers/history` | — | Admin; lịch sử cấp/đổi/thu hồi |
+| GET `/api/v1/batteries/available?station={id}` | — | Nhân viên; danh sách mã pin đủ điều kiện cấp, cùng bộ lọc Start/Resume |
 | GET `/api/v1/auth/me` | — | 200 user |
 | GET `/api/v1/stations` | — | 200 danh sách TramPin |
 | GET `/api/v1/stations/{id}/slots` | — | 200 danh sách NganTu cùng BMS |

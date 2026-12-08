@@ -1,0 +1,9 @@
+flowchart TB
+ U["Khách hàng / Nhân viên"]
+ B(("0. HỆ THỐNG
+QUẢN LÝ BSS"))
+ I["Thiết bị mô phỏng Web3D"]
+ U -->|Thông tin đăng nhập · Yêu cầu nghiệp vụ| B
+ B -->|Trạng thái · Phiên · Ví · Lịch sử| U
+ I -->|Telemetry · Sự kiện vật lý · ACK| B
+ B -->|Lệnh thiết bị · Cấu hình / lease| I

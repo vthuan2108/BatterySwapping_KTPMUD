@@ -1,12 +1,14 @@
 # BÁO CÁO TỔNG HỢP KIẾN TRÚC & QUY TRÌNH NGHIỆP VỤ HỆ THỐNG TRẠM ĐỔI PIN (BSS)
 
 > **Dự án:** Hệ thống Trạm Đổi Pin Xe Điện Thông Minh (Battery Swapping System - BSS)
-> **Phiên bản:** 2.5 — đối chiếu mã nguồn tại commit `d9b71f9`, ngày 26/11/2026
+> **Phiên bản:** 2.7 — đối chiếu working tree ngày 08/12/2026, gồm thay đổi chưa commit
 > **Định dạng:** Văn bản thuần túy (Text-only, không chèn hình ảnh hay mã sơ đồ đồ họa)
 
 ---
 
-> **Phạm vi xác minh:** Đã đối chiếu mã nguồn, migration SQL và chạy ba tệp kiểm thử JavaScript của Web3D. Kiểm thử xuyên suốt qua Desktop, broker MQTT và SQL Server chưa được chạy lại trong lần rà soát này. QR/RFID, BMS, cảm biến, quạt và khóa điện từ đều là mô phỏng; thanh toán dùng ví demo, chưa kết nối ngân hàng.
+> **Phạm vi xác minh 08/12:** Đã chạy lại 54 assertion API/MQTT, 179 assertion Core và 41 kiểm tra tải/menu WPF trên database riêng; 7 tệp Node và 8 kịch bản Chrome Web3D đã đạt. Không đồng nghĩa đã thao tác đủ mọi luồng WPF. Xem [ma trận 18 ca và những phần chưa nối UI](docs/REPORT-IMPLEMENTATION-AUDIT.md). QR/RFID/BMS/khóa và thanh toán đều mô phỏng; chưa có ngân hàng/phần cứng thật.
+
+**Cập nhật triển khai sau đối chiếu:** nạp ví trên WPF tạo Pending và Admin chốt ở cổng giả lập; QR/RFID chỉ nhận diện tài khoản đã đăng nhập mật khẩu, Admin có cấp/đổi/thu hồi mã; WPF mở Web3D bằng vé một lần; thống kê và cấp pin dùng chung bộ lọc. Đối soát cấp lại kiểm tra đủ BMS, không phát lệnh hỏi trùng. Bằng chứng mới và giới hạn còn lại ở [WORKFLOW-REPAIR-RESULTS](docs/WORKFLOW-REPAIR-RESULTS.md); các phần lịch sử cũ không thay thế kết quả này.
 
 ## 1. TỔNG QUAN HỆ THỐNG & KIẾN TRÚC CÁC PHÂN HỆ
 
@@ -17,7 +19,7 @@ Hệ thống **BSS** vận hành dựa trên sự kết hợp đồng bộ giữ
 - **Công nghệ:** HTML5, CSS3, JavaScript (Three.js, Web Worker, MQTT.js).
 - **Chức năng:**
   - Mô phỏng hai tủ trạm 3D, mỗi tủ 8 ngăn trong cấu hình Web3D hiện tại, gồm `TRAM-BK01` và `TRAM-CG02`.
-  - Tích hợp giao diện màn hình cảm ứng Kiosk dành cho tài xế xe điện (Driver): hỗ trợ xác thực bằng **quét mã QR** / **quẹt thẻ RFID** (kèm thao tác kéo thả trực tiếp bằng chuột và hoạt ảnh đầu đọc quang học / sóng NFC trên Web3D) hoặc đăng nhập tài khoản/mật khẩu, xem số dư ví, khởi tạo/hủy đổi pin và cảnh báo rõ ràng nếu tài xế đang có phiên hoạt động tại trạm khác.
+  - Tích hợp giao diện màn hình cảm ứng Kiosk dành cho tài xế xe điện (Driver): đăng nhập bằng tài khoản/mật khẩu trước, sau đó nhận diện bằng **quét mã QR** / **quẹt thẻ RFID** (kèm thao tác kéo thả trực tiếp bằng chuột và hoạt ảnh đầu đọc quang học / sóng NFC trên Web3D) hoặc đăng nhập tài khoản/mật khẩu, xem số dư ví, khởi tạo/hủy đổi pin và cảnh báo rõ ràng nếu tài xế đang có phiên hoạt động tại trạm khác.
   - Mô phỏng động học BMS của từng viên pin: mức pin (SoC), độ chai pin (SoH), nhiệt độ tăng/giảm theo dòng sạc, điện áp, đóng/mở cửa tủ, rút/cắm pin và bật/tắt quạt làm mát chủ động trên ngăn bình thường (tách biệt với khóa làm mát tự động khi quá nhiệt).
   - Sử dụng **Web Worker** phát nhịp mục tiêu mỗi 1 giây; luồng chính nhận nhịp để cập nhật mô phỏng và gửi MQTT. Cách này giảm ảnh hưởng của việc ẩn tab nhưng không bảo đảm hoạt động khi trình duyệt đóng băng tab, máy ngủ hoặc luồng chính bị nghẽn; vẫn phải xử lý mất kết nối.
 
@@ -359,9 +361,9 @@ Luồng chính đã tách được nghiệp vụ máy chủ khỏi thao tác thi
 7. **Web3D chưa tự dựng mọi trạm được tạo trên Desktop.** API thêm trạm cho phép 1–64 ngăn, trong khi bộ dựng Web3D hiện dùng danh sách hai trạm và mô hình 8 ngăn. Thêm danh mục trạm không có nghĩa tự có simulator hoạt động cho trạm đó.
 
 8. **Nhãn giữ phí trên Kiosk có thể lệch với ví.** Kiosk chọn nhãn “Giữ chỗ phí” chỉ dựa trên `charged == false`. Trong khi chờ đóng ngăn để hủy, backend đã đưa Hold về 0. Khi đối soát số tiền thực sự còn giữ, dùng `ReservedBalance` từ API ví.
-9. **Nút thao tác thiết bị chọn theo trạm.** Web3D lấy phiên phù hợp đầu tiên trong snapshot của trạm cho cả nút mô phỏng và nút trên Kiosk. Nếu hai phiên cùng chờ thao tác tại một trạm, mã phiên điều khiển nút có thể khác phiên tài xế đang xem. Cần kiểm chứng tình huống này với hai khách trước khi nghiệm thu luồng đồng thời trên giao diện.
+9. **Đã sửa chọn phiên thiết bị ngày 08/12.** Khách chỉ thao tác phiên của mình; công cụ thiết bị chọn rõ phiên, không lấy phiên đầu trạm. Đã có kiểm thử selector, chuyển động và nhường lease giữa tab. Điều này không chứng minh toàn chuỗi nhiều khách đã được thao tác đầy đủ trên WPF.
 
-Hai điểm trên được xác định qua cách chọn dữ liệu trong `simulatorController.js`. Ba tệp kiểm thử Web3D đã chạy đạt trong lần rà soát này bao phủ mô hình sạc, bảo vệ và phục hồi nhiệt, thay pin mô phỏng và khôi phục lease. Việc đối soát ví và thao tác hai khách trên giao diện vẫn cần kiểm thử tích hợp.
+Nhãn giữ phí còn cần thống nhất với Hold thực tế; lỗi chọn phiên đã được sửa. Kết quả mới và mức bằng chứng từng luồng xem docs/REPORT-IMPLEMENTATION-AUDIT.md. Các log cũ bên dưới chỉ là lịch sử của đợt tương ứng.
 
 ## 7. CĂN CỨ ĐỐI CHIẾU VÀ LỊCH SỬ CẬP NHẬT
 
@@ -384,3 +386,6 @@ Các đường dẫn dưới đây tính từ thư mục gốc dự án:
 
 
 **06/12/2026 — cập nhật an toàn nhiệt:** Tách xử lý nguồn sự cố giả lập khỏi reset; bắt buộc thu hồi pin từng có khói/thoát nhiệt; đếm lại ổn định sau mất dữ liệu/restart/lease; biên bản có ba mục và Admin khôi phục trạm sau khẩn. Desktop hiện dùng WPF. Kết quả kiểm thử bổ sung xem docs/SAFETY-RECOVERY.md.
+
+
+**08/12/2026 — phiên bản 2.6:** Đối chiếu 18 ca với đường điều hướng, API/Core và log chạy lại; sửa Word và hướng dẫn khi mô tả vượt triển khai. Luồng Pending chưa nối từ UI khách; QR/RFID khác nhau giữa WPF/Web3D; chưa có đăng nhập một lần, trạm 3D động hoặc đầy đủ CRUD. Chi tiết và nguồn tại docs/REPORT-IMPLEMENTATION-AUDIT.md.

@@ -1,12 +1,14 @@
 # Quy trình BSS sau chuẩn hóa nghiệp vụ
 
+Đối chiếu hiện trạng 08/12/2026: [REPORT-IMPLEMENTATION-AUDIT.md](REPORT-IMPLEMENTATION-AUDIT.md) phân biệt có mã, kiểm thử API/Core và luồng UI đã thao tác. Kết quả Avalonia bên dưới chỉ là lịch sử.
+
 Quy trình an toàn cập nhật 06/12/2026 nằm trong [SAFETY-RECOVERY.md](SAFETY-RECOVERY.md). Phần an toàn cũ bên dưới được thay bằng quy trình này: nguồn khẩn được dừng bằng công cụ riêng, pin có khói/thoát nhiệt bắt buộc thu hồi và khôi phục trạm cần Admin kèm biên bản.
 
 Cập nhật 06/12/2026: Đã gỡ ứng dụng Avalonia và filter Ubuntu. Desktop hiện dùng WPF trên Windows; các kết quả build Avalonia bên dưới chỉ là lịch sử trước khi gỡ.
 
 ## Phân quyền và xác thực
 
-Đăng nhập tài khoản/mật khẩu qua `POST /api/v1/auth/login`. QR/RFID chỉ nhận diện sau đăng nhập; không tự chuyển tài khoản. `/auth/kiosk`, `/wallet/topup`, `/wallet/self-topup` và `/swaps/{id}/events` đã bị bỏ. WPF theo dõi phiên, thao tác vật lý chỉ thực hiện ở bảng demo thiết bị Web3D qua MQTT/lease.
+Cả hai client đăng nhập mật khẩu; `/auth/kiosk-scan` cần Bearer và chỉ trả hồ sơ nếu mã hiện hành khớp tài khoản. Admin cấp/đổi/thu hồi mã có lịch sử bằng `/customers/{id}/identifiers`. WPF mở Web3D bằng vé một lần, hạn 60 giây; logout làm vé chưa sử dụng hết hiệu lực. `/wallet/topup` là đường tương thích tạo Pending, cùng quy trình `/payments`; chỉ Admin được chốt kết quả. Thao tác vật lý vẫn chỉ dùng Web3D/MQTT/lease. Xem [kết quả sửa và nghiệm thu](WORKFLOW-REPAIR-RESULTS.md).
 
 ## Khách mới và tài sản
 
@@ -21,6 +23,8 @@ Seed trước đây gán PIN-009 cho hai khách. Seed mới để khách thứ t
 `POST /payments {amount,requestId,customerId?}` tạo Pending, chưa tăng ví. CustomerId chỉ admin được chọn; khách dùng hồ sơ của token. `GET /payments` trả danh sách cá nhân hoặc toàn bộ cho admin.
 
 Admin vào tab Cổng thanh toán giả lập, chọn yêu cầu Pending và kết quả. `POST /payments/{id}/result {result}` nhận `Succeeded`, `Failed`, `Cancelled`. Kết quả cuối bất biến; Succeeded cộng ví và ghi lịch sử trong cùng transaction SQL, gọi lại không cộng thêm. Không có chuyển tiền ngân hàng.
+
+Nút khách và hộp nạp Admin đều chỉ tạo Pending. Đã thao tác WPF thật từ tạo yêu cầu 1.234 đ đến Admin chốt thành công và kiểm tra sổ nạp chỉ có một dòng. Không còn đường tự chốt thành công của khách.
 
 `GET /policy`, `PUT /policy {fee,supportedBatteryType}` (ghi chỉ admin); `/pricing` là API đọc tương đương. Phiên đổi pin lưu phí lúc tạo, không thay đổi theo chính sách mới.
 

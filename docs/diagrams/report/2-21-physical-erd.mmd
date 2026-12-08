@@ -1,0 +1,54 @@
+erDiagram
+ direction TB
+ TaiKhoan ||--o| KhachHang : "MaTK (FK)"
+ TramPin ||--o{ NganTu : "MaTram (FK)"
+ Pin |o--o| NganTu : "MaPinHienTai (FK, unique)"
+ KhachHang ||--o{ LichSuDoiPin : "MaKH (FK)"
+ TramPin ||--o{ LichSuDoiPin : "MaTram (FK)"
+ BssSessions ||--o{ BssReservations : "SessionId (FK)"
+ TaiKhoan {
+  int MaTK PK
+  varchar TenDangNhap UK
+  varchar MatKhau
+  nvarchar VaiTro
+ }
+ KhachHang {
+  int MaKH PK
+  int MaTK FK,UK
+  decimal SoDuVi
+  varchar MaPinDangMuon
+ }
+ TramPin {
+  varchar MaTram PK
+  nvarchar TenTram
+  nvarchar TrangThaiHoatDong
+ }
+ NganTu {
+  int MaNgan PK
+  varchar MaTram FK
+  int SoThuTu
+  varchar MaPinHienTai FK,UK
+ }
+ Pin {
+  varchar MaPin PK
+  decimal SoC
+  decimal SoH
+  decimal NhietDo
+ }
+ LichSuDoiPin {
+  int MaGD PK
+  int MaKH FK
+  varchar MaTram FK
+  varchar MaPinTra
+  varchar MaPinNhan
+ }
+ BssSessions {
+  varchar Id PK
+  int CustomerId
+  varchar StationId
+  nvarchar Payload
+ }
+ BssReservations {
+  varchar Resource PK
+  varchar SessionId FK
+ }

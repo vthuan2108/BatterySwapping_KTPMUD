@@ -1,0 +1,167 @@
+{
+  "mermaidVersion": "12.4.1",
+  "figures": [
+    {
+      "figure": "2.1",
+      "file": "2-1-architecture.mmd",
+      "svg": "2-1-architecture.svg",
+      "png": "2-1-architecture.png",
+      "width": 835.55126953125,
+      "height": 1049.9978637695312,
+      "texts": 7
+    },
+    {
+      "figure": "2.2",
+      "file": "2-2-function-hierarchy.mmd",
+      "svg": "2-2-function-hierarchy.svg",
+      "png": "2-2-function-hierarchy.png",
+      "width": 971.484375,
+      "height": 359,
+      "texts": 0
+    },
+    {
+      "figure": "2.3",
+      "file": "2-3-data-context.mmd",
+      "svg": "2-3-data-context.svg",
+      "png": "2-3-data-context.png",
+      "width": 464.30029296875,
+      "height": 565.2330322265625,
+      "texts": 4
+    },
+    {
+      "figure": "2.4",
+      "file": "2-4-data-level-one.mmd",
+      "svg": "2-4-data-level-one.svg",
+      "png": "2-4-data-level-one.png",
+      "width": 915.4595336914062,
+      "height": 1381.880859375,
+      "texts": 10
+    },
+    {
+      "figure": "2.8",
+      "file": "2-8-swap-activity.mmd",
+      "svg": "2-8-swap-activity.svg",
+      "png": "2-8-swap-activity.png",
+      "width": 1548.89501953125,
+      "height": 1080,
+      "texts": 10
+    },
+    {
+      "figure": "2.9",
+      "file": "2-9-swap-sequence.mmd",
+      "svg": "2-9-swap-sequence.svg",
+      "png": "2-9-swap-sequence.png",
+      "width": 927,
+      "height": 1027,
+      "texts": 44
+    },
+    {
+      "figure": "2.10",
+      "file": "2-10-swap-recovery.mmd",
+      "svg": "2-10-swap-recovery.svg",
+      "png": "2-10-swap-recovery.png",
+      "width": 945.3125,
+      "height": 1557,
+      "texts": 7
+    },
+    {
+      "figure": "2.11",
+      "file": "2-11-session-states.mmd",
+      "svg": "2-11-session-states.svg",
+      "png": "2-11-session-states.png",
+      "width": 1210.00390625,
+      "height": 996,
+      "texts": 14
+    },
+    {
+      "figure": "2.12",
+      "file": "2-12-command-states.mmd",
+      "svg": "2-12-command-states.svg",
+      "png": "2-12-command-states.png",
+      "width": 1116.89599609375,
+      "height": 901,
+      "texts": 8
+    },
+    {
+      "figure": "2.13",
+      "file": "2-13-payment-sequence.mmd",
+      "svg": "2-13-payment-sequence.svg",
+      "png": "2-13-payment-sequence.png",
+      "width": 928,
+      "height": 875.5,
+      "texts": 35
+    },
+    {
+      "figure": "2.14",
+      "file": "2-14-thermal-overview.mmd",
+      "svg": "2-14-thermal-overview.svg",
+      "png": "2-14-thermal-overview.png",
+      "width": 1713.4375,
+      "height": 879.78125,
+      "texts": 10
+    },
+    {
+      "figure": "2.15",
+      "file": "2-15-emergency-recall.mmd",
+      "svg": "2-15-emergency-recall.svg",
+      "png": "2-15-emergency-recall.png",
+      "width": 1048.304931640625,
+      "height": 984.21875,
+      "texts": 4
+    },
+    {
+      "figure": "2.16",
+      "file": "2-16-thermal-stability.mmd",
+      "svg": "2-16-thermal-stability.svg",
+      "png": "2-16-thermal-stability.png",
+      "width": 1418.8994140625,
+      "height": 1123.296875,
+      "texts": 10
+    },
+    {
+      "figure": "2.17",
+      "file": "2-17-maintenance-sequence.mmd",
+      "svg": "2-17-maintenance-sequence.svg",
+      "png": "2-17-maintenance-sequence.png",
+      "width": 755,
+      "height": 834.5,
+      "texts": 32
+    },
+    {
+      "figure": "2.18",
+      "file": "2-18-component-sequence.mmd",
+      "svg": "2-18-component-sequence.svg",
+      "png": "2-18-component-sequence.png",
+      "width": 926,
+      "height": 627.5,
+      "texts": 17
+    },
+    {
+      "figure": "2.19",
+      "file": "2-19-core-class-diagram.mmd",
+      "svg": "2-19-core-class-diagram.svg",
+      "png": "2-19-core-class-diagram.png",
+      "width": 754.8125,
+      "height": 1115.8499755859375,
+      "texts": 6
+    },
+    {
+      "figure": "2.20",
+      "file": "2-20-logical-data-relations.mmd",
+      "svg": "2-20-logical-data-relations.svg",
+      "png": "2-20-logical-data-relations.png",
+      "width": 1153.1029052734375,
+      "height": 696.7999877929688,
+      "texts": 8
+    },
+    {
+      "figure": "2.21",
+      "file": "2-21-physical-erd.mmd",
+      "svg": "2-21-physical-erd.svg",
+      "png": "2-21-physical-erd.png",
+      "width": 1308.7734375,
+      "height": 1011.7999877929688,
+      "texts": 6
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+stateDiagram-v2
+ direction TB
+ [*] --> Pending: SQL lưu lệnh
+ Pending --> Sent: Claim và publish
+ Pending --> Cancelled: Hủy trước khi tiếp tục
+ Sent --> Completed: ACK hợp lệ
+ Sent --> Failed: Thiết bị từ chối
+ Sent --> Unconfirmed: Quá 10 giây chưa ACK
+ Unconfirmed --> Completed: Đối soát / ACK hợp lệ
+ Unconfirmed --> Failed: Kết quả thất bại được xác nhận
+ note right of Unconfirmed
+   QUERY_STATUS tra cứu lệnh gốc.
+   Không tự thu phí hoặc cấp pin lần nữa.
+ end note
+ Completed --> [*]
+ Failed --> [*]
+ Cancelled --> [*]
