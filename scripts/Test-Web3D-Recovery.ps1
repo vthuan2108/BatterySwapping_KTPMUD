@@ -1,4 +1,4 @@
-param([ValidateSet('Run','Reset','HotReturn','Restart','Stop')][string]$Operation='Run', [string]$PlaywrightModule='playwright', [string]$ChromePath='C:\Program Files\Google\Chrome\Application\chrome.exe')
+param([ValidateSet('Run','Reset','HotReturn','Restart','Stop')][string]$Operation='Run', [string]$PlaywrightModule='playwright', [string]$ChromePath='C:\Program Files\Google\Chrome\Application\chrome.exe', [switch]$StationRecovery)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -90,6 +90,6 @@ protocol websockets
  Reset-Fixture
  $env:BSS_PLAYWRIGHT_MODULE=$PlaywrightModule
  $env:BSS_TEST_CHROME=$ChromePath
- node tests/BatterySwapping.Web3D.Tests/browser-recovery.cjs
+ if($StationRecovery){node tests/BatterySwapping.Web3D.Tests/browser-station-recovery.cjs}else{node tests/BatterySwapping.Web3D.Tests/browser-recovery.cjs}
  if($LASTEXITCODE){throw 'Browser recovery acceptance failed'}
 }finally{Stop-Owned;$lock.Dispose()}

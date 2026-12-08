@@ -103,6 +103,7 @@ const SimulatorController = (() => {
     });
     $('guided-login').onclick=()=>openKioskModal(activeStationId);
     $('profile-identification').onclick=()=>openKioskModal(activeStationId,true);
+    $('open-station-recovery').onclick=()=>{guidedTab='bms';isKioskMode=false;render();$('recovery-panel').open=true;$('recovery-panel').scrollIntoView({block:'nearest'});};
   }
 
 
@@ -518,6 +519,8 @@ const SimulatorController = (() => {
   function render() {
     const st = stationData[activeStationId];
     if (!st) return;
+    if(typeof StationRecovery!=="undefined")StationRecovery.update();
+    if($("station-paused-banner"))$("station-paused-banner").hidden=!st.snapshot?.operatingState||st.snapshot.operatingState==="HoatDong";
 
     if($("reset-simulation"))$("reset-simulation").disabled=(!st.leased&&!localStorage.getItem("bss-reset:"+st.id))||st.resetInFlight||!backend||!MqttSync.connected();
     if($("reset-status"))$("reset-status").textContent=st.resetting?"Trạm tạm dừng vì chưa xác nhận kết quả reset. Đăng nhập Admin và bấm Reset Simulation để thử lại cùng yêu cầu.":"";
@@ -825,7 +828,7 @@ const SimulatorController = (() => {
         slot.permanentLock = false;
         slot.emergencyShutdown = false;
         Object.assign(slot,{batteryId:battery.maPin,hasBattery:true,soc:battery.soC,soh:battery.soH,
-          designCapacityAh:battery.dungLuongThietKe||30,temperature:battery.nhietDo,voltage:battery.dienAp,current:0,isOverheated:false,isLocked:false,
+          designCapacityAh:battery.dungLuongThietKe||30,temperature:battery.nhietDo,voltage:battery.dienAp,current:0,isOverheated:false,isLocked:!!c.preserveStationLock||!!st.cutOffLatched||st.snapshot?.operatingState!=="HoatDong",
           isDoorOpen:false,isEjected:false,isCharging:false});
         syncSlotThermalFromSnapshot(slot, st.snapshot);
         c.waitingReplacement=false; persist(st.id); ack(st.id,id); visuals(st.id,slot); render();
@@ -1940,6 +1943,7 @@ const SimulatorController = (() => {
     setupScene();
     bindPresentation();
     setupKioskAuth();
+    StationRecovery.init(()=>{const st=stationData[activeStationId];return {id:st.id,slot:st.selectedSlot,snapshot:st.snapshot,leased:st.leased,connected:backend&&MqttSync.connected()};});
 
     // Station Switcher Button listeners (Header & Aside)
     const btnBk = $("btn-station-bk");
