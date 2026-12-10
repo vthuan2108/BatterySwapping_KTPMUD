@@ -22,6 +22,7 @@ public partial class SwapSessionsView:UserControl
 }
 public record SessionRow(SwapSession Value)
 {
+    public string CustomerCode => $"KH-{Value.CustomerId:D4}";
     public string Id=>Value.Id;public string StationId=>Value.StationId;public int CustomerId=>Value.CustomerId;public string OldBatteryId=>Value.OldBatteryId;public string NewBatteryId=>Value.NewBatteryId;public DateTimeOffset CreatedAt=>Value.CreatedAt;
     public bool Active=>Value.State is not("Completed" or "Cancelled" or "Expired" or "ReturnedOld");
     public string StateLabel=>Label(Value.State);public string PaymentLabel=>Value.Charged?"Đã trừ phí":Active&&!Value.State.StartsWith("Closing")?"Đang giữ chỗ":"Chưa thu phí";
