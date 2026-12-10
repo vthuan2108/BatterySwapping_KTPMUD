@@ -11,7 +11,6 @@ USE [BssArchitectureTests_20261121];
 GO
 SET QUOTED_IDENTIFIER ON;
 GO
-IF OBJECT_ID('dbo.BssIdentifierAudit') IS NOT NULL DROP TABLE dbo.BssIdentifierAudit;
 IF OBJECT_ID('dbo.BssSlotCooldowns') IS NOT NULL DROP TABLE dbo.BssSlotCooldowns;
 IF OBJECT_ID('dbo.BssMaintenanceLocks') IS NOT NULL DROP TABLE dbo.BssMaintenanceLocks;
 IF OBJECT_ID('dbo.BssMaintenance') IS NOT NULL DROP TABLE dbo.BssMaintenance;

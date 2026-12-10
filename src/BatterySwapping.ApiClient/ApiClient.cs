@@ -14,23 +14,10 @@ public sealed class ApiClient : IDisposable
     public async Task<T> Put<T>(string path,object value,CancellationToken ct=default) => await Read<T>(await http.PutAsJsonAsync("/api/v1/"+path,value,ct),ct);
     public async Task Login(string username,string password,CancellationToken ct=default)
     {
-        User=null;http.DefaultRequestHeaders.Authorization=null;
         var r=await Post<LoginResponse>("auth/login",new LoginRequest(username,password),ct);
         User=r.User;http.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",r.Token);
     }
     public Task KioskLogin(string identifier,CancellationToken ct=default) => throw new InvalidOperationException("Đăng nhập bằng tài khoản và mật khẩu; QR/RFID chỉ dùng nhận diện.");
-    public Task<UserInfo> Recognize(string method,string code,CancellationToken ct=default)=>Post<UserInfo>("auth/kiosk-scan",new KioskScanRequest(method,code),ct);
-    public async Task<string> BrowserUrl(string station,CancellationToken ct=default)
-    {
-        var ticket=await Post<BrowserTicket>("auth/browser-ticket",new{},ct);
-        return new Uri(http.BaseAddress!,"/?station="+Uri.EscapeDataString(station)+"#bss-ticket="+Uri.EscapeDataString(ticket.Ticket)).AbsoluteUri;
-    }
-    public async Task<bool> Healthy(CancellationToken ct=default)
-    {
-        using var response=await http.GetAsync("/health",ct);
-        var result=await Read<JsonElement>(response,ct);
-        return result.GetProperty("database").GetString()=="online"&&result.GetProperty("mqtt").GetBoolean();
-    }
     public async Task Logout()
     {
         try {using var r=await http.PostAsJsonAsync("/api/v1/auth/logout",new{});}

@@ -7,7 +7,3 @@ public record PaymentResultRequest(string Result);
 public record PricePolicy(decimal Fee,string SupportedBatteryType);
 public record PaymentRequest(string Id,int CustomerId,decimal Amount,string Status,DateTimeOffset CreatedAt,DateTimeOffset? ResolvedAt,string Method="CongGiaLap");
 public record BatteryInventoryItem(string BatteryId,string Location,int? CustomerId,string? StationId,int? SlotNumber,bool Reserved);
-public record IdentifierRequest(string Method,string Action,string RequestId);
-public record IdentifierRecord(string RequestId,int CustomerId,string Method,string Action,string? Code,int ActorId,DateTimeOffset CreatedAt);
-public record BrowserTicket(string Ticket,DateTimeOffset ExpiresAt);
-public record BrowserExchange(string Ticket);

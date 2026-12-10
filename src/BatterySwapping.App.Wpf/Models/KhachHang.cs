@@ -15,8 +15,6 @@ namespace BatterySwapping.App.Models
         public string BienSoXe { get; set; } = string.Empty;
         public decimal SoDuVi { get; set; } = 0.0m;
         public string? MaPinDangMuon { get; set; }
-        public string? MaQR {get;set;}
-        public string? MaTheRFID {get;set;}
         public DateTime NgayDangKy { get; set; } = DateTime.Now;
 
         // Thuộc tính tiện ích hiển thị

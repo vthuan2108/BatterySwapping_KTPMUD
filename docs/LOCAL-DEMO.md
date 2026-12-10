@@ -4,7 +4,7 @@
 
 WPF giữ bố cục XAML ban đầu. Desktop và công cụ WPF Simulator chỉ gọi HTTP API. ASP.NET Core quản lý nghiệp vụ, SQL và MQTT. Web3D giữ mô hình tủ ban đầu, đóng vai thiết bị mô phỏng: sinh BMS, thực hiện lệnh và phản hồi. Một trạm có một simulator chủ động; cửa sổ thứ hai chỉ xem.
 
-Không tích hợp BMS/khóa/RFID thật, SMS, máy in hoặc ngân hàng. Cả hai client đăng nhập bằng mật khẩu; QR/RFID chỉ nhận diện đúng hồ sơ đang đăng nhập. WPF mở Web3D bằng vé một lần 60 giây. Khách tạo Pending; Admin chốt kết quả ở cổng thanh toán giả lập. Admin cấp/đổi/thu hồi mã tại tab Mã QR / RFID. Xem [đối chiếu triển khai](REPORT-IMPLEMENTATION-AUDIT.md).
+Không tích hợp BMS/khóa/RFID thật, SMS, máy in hoặc thanh toán ngân hàng. QR hiện là định danh khách hàng, chỉ được dùng cùng tài khoản khách hàng đã đăng nhập. Ví là ví nội bộ demo.
 
 ## Chuẩn bị một lần
 

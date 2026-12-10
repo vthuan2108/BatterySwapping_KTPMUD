@@ -184,7 +184,6 @@ const SimulatorController = (() => {
       return;
     }
 
-    if(!user || !token){switchAuthTab("password");notice("Đăng nhập tài khoản/mật khẩu trước khi nhận diện QR/RFID.");return;}
     scanInFlight = true;
     zone?.classList?.add?.("is-scanning");
     if (statusEl) {
@@ -204,7 +203,7 @@ const SimulatorController = (() => {
         throw apiResult.reason || Error("Mã QR hoặc thẻ RFID không hợp lệ.");
       }
 
-      const r = {user:apiResult.value,token};
+      const r = apiResult.value;
       if (!r?.user || r.user.role !== "KhachHang") {
         throw Error("Kiosk yêu cầu tài khoản khách hàng. Quản trị dùng Desktop.");
       }
@@ -2027,12 +2026,6 @@ const SimulatorController = (() => {
       notice("Đã dừng nguồn nhiệt và khói GIẢ LẬP. Nhiệt độ sẽ giảm theo mô hình; vẫn khóa cách ly và bắt buộc thay thu hồi pin. Trạm chưa được khôi phục.");
     };
 
-    const ticket=new URLSearchParams(location.hash.slice(1)).get("bss-ticket");
-    if(ticket){
-      history.replaceState(null,"",location.pathname+location.search);
-      token=null;user=null;sessionStorage.removeItem("bss-token");
-      try{const r=await api("auth/browser-exchange","POST",{ticket});token=r.token;user=r.user;sessionStorage.setItem("bss-token",token);}catch(e){notice(e.message);}
-    }
     if (token) {
       try {
         user = await api("auth/me");

@@ -11,9 +11,6 @@ namespace BatterySwapping.App
     /// </summary>
     public partial class MainWindow : Window
     {
-        readonly System.Windows.Threading.DispatcherTimer healthTimer=new(){Interval=TimeSpan.FromSeconds(2)};
-        bool healthLoading;
-        async Task RefreshHealth(){if(healthLoading)return;healthLoading=true;try{bool ready=await BssApi.Client.Healthy();lblSystemStatus.Text=ready?"Backend và MQTT đang kết nối • "+DateTime.Now.ToString("HH:mm:ss"):"Backend đang kết nối • MQTT mất kết nối; không thể cấp pin";}catch(Exception e){ReportConnectionError(e.Message);}finally{healthLoading=false;}}
         private void ReportConnectionError(string message){lblSystemStatus.Text="MẤT KẾT NỐI BACKEND: "+message;}
         private System.Windows.Controls.TabControl? _transactionTabs;
         private readonly OverviewView _overviewView;
@@ -30,9 +27,6 @@ namespace BatterySwapping.App
         {
             InitializeComponent();
             BssApi.ConnectionError += ReportConnectionError;
-            healthTimer.Tick+=async(_,_)=>await RefreshHealth();
-            Loaded+=async(_,_)=>{await RefreshHealth();healthTimer.Start();};
-            Closed+=(_,_)=>healthTimer.Stop();
             Closed += (_,_)=>BssApi.ConnectionError -= ReportConnectionError;
             var policy=NavigationPolicy.For(AuthService.CurrentUser?.VaiTro);
             bool staff=policy.Staff && !openInKioskMode;
@@ -68,7 +62,7 @@ namespace BatterySwapping.App
                         lblCurrentUserRole.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(56, 189, 248)); // Sky blue
                         if (lblSystemStatus != null)
                         {
-                            lblSystemStatus.Text = "Chế độ Kỹ thuật viên (Bảo trì trạm, kiểm định BMS, xử lý sự cố IoT) • Đang kiểm tra kết nối";
+                            lblSystemStatus.Text = "Chế độ Kỹ thuật viên (Bảo trì trạm, kiểm định BMS, xử lý sự cố IoT) • Trực tuyến";
                         }
                     }
                     else if (AuthService.CurrentUser.VaiTro == "Admin")
@@ -76,7 +70,7 @@ namespace BatterySwapping.App
                         lblCurrentUserRole.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 185, 129)); // Green
                         if (lblSystemStatus != null)
                         {
-                            lblSystemStatus.Text = "Chế độ Quản trị viên Toàn hệ thống (Admin) • Đang kiểm tra kết nối";
+                            lblSystemStatus.Text = "Chế độ Quản trị viên Toàn hệ thống (Admin) • Trực tuyến";
                         }
                     }
                 }

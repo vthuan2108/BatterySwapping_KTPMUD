@@ -1,9 +1,0 @@
-flowchart TB
- T["TaiKhoan<br/>PK MaTK"] -->|Một hồ sơ khách| K["KhachHang<br/>MaKH · MaTK · MaPinDangMuon"]
- K -.->|Pin đang giữ: kiểm tra bởi Core| P["Pin<br/>Mã pin · SoC · SoH · Nhiệt độ"]
- R["TramPin<br/>PK MaTram"] -->|Nhiều ngăn| N["NganTu<br/>MaNgan · MaTram · MaPinHienTai"]
- N -->|Tối đa một pin / ngăn| P
- K -.->|Liên kết CustomerId| B["Payment / Bàn giao<br/>Yêu cầu nạp · Lịch sử tài sản"]
- K -.->|Liên kết CustomerId| S["Sessions / Reservations<br/>Phiên · Tài nguyên giữ chỗ"]
- R -.->|Liên kết StationId| C["Commands / Cooldowns<br/>Lệnh thiết bị · Cách ly nhiệt"]
- S -.->|SessionId trong payload| C

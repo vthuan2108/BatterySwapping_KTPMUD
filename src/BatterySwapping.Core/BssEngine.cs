@@ -44,7 +44,6 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
             return new UserInfo((int)r["MaTK"]!, (string)r["TenDangNhap"]!, (string)r["HoTen"]!, (string)r["VaiTro"]!, r["MaKH"] as int?);
         });
     }
-    public bool IsActiveUser(UserInfo user)=>store.Read(db=>Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.TaiKhoan t WHERE MaTK=@id AND TrangThai=N'HoatDong' AND VaiTro=@role",("@id",user.Id),("@role",user.Role)))==1);
     public StationStatus Status(string station) => store.Read(db => Status(db,station));
     static StationStatus Status(Db db,string station)
     {
@@ -81,7 +80,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         Require(oldBattery!=null && (string)oldBattery["LoaiPin"]! == (string)db.Scalar("SELECT SupportedBatteryType FROM dbo.BssPolicy WHERE Id=1")!,"Loại pin đang giữ không tương thích hệ thống.");
         Require(Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.KhachHang WHERE MaPinDangMuon=@p",("@p",cust["MaPinDangMuon"])))==1 && db.Scalar("SELECT TOP 1 MaNgan FROM dbo.NganTu WHERE MaPinHienTai=@p",("@p",cust["MaPinDangMuon"]))==null,"Vị trí pin đang giữ chưa được đối soát.");
         var empty=db.Rows("SELECT TOP 1 n.* FROM dbo.NganTu n WHERE n.MaTram=@s AND n.MaPinHienTai IS NULL AND n.KhoaBaoTri=0 AND n.CuaDangMo=0 AND NOT EXISTS(SELECT 1 FROM dbo.BssSlotCooldowns c WHERE c.StationId=n.MaTram AND c.SlotNumber=n.SoThuTu AND c.ClearedAt IS NULL) AND NOT EXISTS(SELECT 1 FROM dbo.BssMaintenanceLocks WHERE Resource='slot:'+n.MaTram+':'+CAST(n.SoThuTu AS varchar)) AND n.TrangThaiNgan<>N'Loi' AND NOT EXISTS(SELECT 1 FROM dbo.BssReservations WHERE Resource='slot:'+n.MaTram+':'+CAST(n.SoThuTu AS varchar)) ORDER BY n.SoThuTu",("@s",request.StationId)).SingleOrDefault();
-        var full=BatteryAvailability.Rows(db,request.StationId).FirstOrDefault();
+        var full=db.Rows("SELECT TOP 1 n.*,p.SoC FROM dbo.NganTu n JOIN dbo.Pin p ON p.MaPin=n.MaPinHienTai WHERE n.MaTram=@s AND n.KhoaBaoTri=0 AND n.CuaDangMo=0 AND NOT EXISTS(SELECT 1 FROM dbo.BssSlotCooldowns c WHERE c.StationId=n.MaTram AND c.SlotNumber=n.SoThuTu AND c.ClearedAt IS NULL) AND p.LoaiPin=(SELECT SupportedBatteryType FROM dbo.BssPolicy WHERE Id=1) AND NOT EXISTS(SELECT 1 FROM dbo.KhachHang WHERE MaPinDangMuon=p.MaPin) AND NOT EXISTS(SELECT 1 FROM dbo.BssMaintenanceLocks WHERE Resource='slot:'+n.MaTram+':'+CAST(n.SoThuTu AS varchar) OR Resource='pin:'+p.MaPin) AND p.SoC>=90 AND p.SoH>=80 AND p.NhietDo<=45 AND p.TrangThai IN(N'DaDay',N'DangSac',N'KhaDung') AND NOT EXISTS(SELECT 1 FROM dbo.BssReservations WHERE Resource='slot:'+n.MaTram+':'+CAST(n.SoThuTu AS varchar) OR Resource='pin:'+p.MaPin) ORDER BY p.SoC DESC,p.NhietDo,p.SoLanSac",("@s",request.StationId)).SingleOrDefault();
         Require(empty!=null,"Không còn ngăn trống."); Require(full!=null,"Không có pin đạt chuẩn.");
         var s=new SwapSession { Fee=fee,CustomerId=customer,Key=request.IdempotencyKey,StationId=request.StationId,OldBatteryId=(string)cust["MaPinDangMuon"]!,NewBatteryId=(string)full!["MaPinHienTai"]!,ReturnSlot=(int)empty!["SoThuTu"]!,ReceiveSlot=(int)full["SoThuTu"]! };
         Save(db,s,true);
@@ -162,13 +161,10 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         var last=db.Rows("SELECT Payload FROM dbo.BssCommands WHERE JSON_VALUE(Payload,'$.sessionId')=@id AND JSON_VALUE(Payload,'$.command')='EJECT_BATTERY'",("@id",id)).Select(r=>Parse<DeviceCommand>(r["Payload"])).OrderByDescending(c=>c.Timestamp).FirstOrDefault();
         Require(last!=null,"Chưa có lệnh cấp pin để đối soát.");
         if(last!.Status=="Completed")s.State="Dispensing";
-        else if(last.Status is "Sent" or "Unconfirmed"){
-            bool querying=db.Rows("SELECT Payload FROM dbo.BssCommands WHERE StationId=@station AND Status IN('Pending','Sent','Unconfirmed')",("@station",s.StationId)).Select(r=>Parse<DeviceCommand>(r["Payload"])).Any(c=>c.Command=="QUERY_STATUS"&&c.BatteryId==last.CommandId);
-            if(!querying)Queue(db,s.StationId,"QUERY_STATUS",s.ReceiveSlot,last.CommandId,s.Id);
-        }
+        else if(last.Status is "Sent" or "Unconfirmed")Queue(db,s.StationId,"QUERY_STATUS",s.ReceiveSlot,last.CommandId,s.Id);
         else if(last.Status=="Failed")
         {
-            Require(BatteryAvailability.Rows(db,s.StationId,s.Id).Any(r=>(string)r["MaPinHienTai"]! ==s.NewBatteryId),"Pin hoặc ngăn chưa đạt điều kiện an toàn để cấp lại.");
+            Require(Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.NganTu n JOIN dbo.Pin p ON p.MaPin=n.MaPinHienTai WHERE n.MaTram=@s AND n.SoThuTu=@n AND p.MaPin=@p AND n.KhoaBaoTri=0 AND p.NhietDo<=45",("@s",s.StationId),("@n",s.ReceiveSlot),("@p",s.NewBatteryId)))==1,"Pin chưa an toàn để cấp lại.");
             Queue(db,s.StationId,"EJECT_BATTERY",s.ReceiveSlot,s.NewBatteryId,s.Id);s.State="Dispensing";
         }
         s.Note="Tiếp tục đối soát lệnh thiết bị, không thu phí thêm.";Save(db,s);return s;

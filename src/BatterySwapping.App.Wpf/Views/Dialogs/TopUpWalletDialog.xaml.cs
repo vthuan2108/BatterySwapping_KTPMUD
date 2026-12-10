@@ -71,12 +71,12 @@ namespace BatterySwapping.App.Views.Dialogs
 
             string body = $"{customer.MaKH}:{amount}:{method}";
             if (body != paymentBody) { paymentKey = null; paymentBody = body; }
-            paymentKey ??= BssApi.RequestKey("admin-payment:"+body);
+            paymentKey ??= Guid.NewGuid().ToString();
             var outcome = await _reportService.TopUpWallet(customer.MaKH, amount, method,paymentKey);
             if (outcome.Success)
-            {BssApi.CompleteRequest("admin-payment:"+body);paymentKey=null;
-                MessageBox.Show($"Đã tạo yêu cầu nạp {amount:N0} đ cho {customer.HoTen}. Mở Công cụ demo: thanh toán để chọn kết quả; ví chưa tăng.",
-                                "Yêu cầu đang chờ", MessageBoxButton.OK, MessageBoxImage.Information);
+            {paymentKey=null;
+                MessageBox.Show($"Nạp thành công {amount:N0} đ vào ví của {customer.HoTen}!",
+                                "Giao dịch thành công", MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;
                 Close();
             }
