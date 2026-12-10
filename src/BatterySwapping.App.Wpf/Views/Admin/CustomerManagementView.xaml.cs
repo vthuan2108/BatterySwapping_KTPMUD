@@ -69,6 +69,25 @@ namespace BatterySwapping.App.Views.Admin
             LoadCustomers();
         }
 
+        private void CreateCustomerClick(object sender,RoutedEventArgs e)
+        {
+            var dialog=new CreateCustomerDialog { Owner=Window.GetWindow(this) };
+            if(dialog.ShowDialog()==true) LoadCustomers();
+        }
+
+        private async void ArchiveCustomerClick(object sender,RoutedEventArgs e)
+        {
+            if(sender is not Button { Tag:KhachHang customer } button) return;
+            if(MessageBox.Show($"Xóa hồ sơ KH-{customer.MaKH:D4} — {customer.HoTen}?\nHồ sơ được lưu trữ và khóa đăng nhập. Lịch sử giao dịch được giữ để đối soát.",
+                "Xóa hồ sơ khách hàng",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes) return;
+            button.IsEnabled=false;
+            try {
+                await BssApi.Client.Post<System.Text.Json.JsonElement>($"customers/{customer.MaKH}/archive",new {});
+                LoadCustomers();
+            } catch(Exception error) { BssApi.Error(error); }
+            finally {button.IsEnabled=true;}
+        }
+
         private void BtnTopUp_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new TopUpWalletDialog(_allCustomers);

@@ -15,5 +15,10 @@ public sealed class AuthSessions
     static string Key(string token)=>Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
     public UserInfo? Get(string token)=> sessions.TryGetValue(Key(token),out var s) && s.Until>DateTimeOffset.UtcNow ? s.User : null;
     public void Remove(string token)=>sessions.TryRemove(Key(token),out _);
+    public void RemoveUser(int accountId)
+    {
+        foreach(var entry in sessions.Where(item=>item.Value.User.Id==accountId))
+            sessions.TryRemove(entry.Key,out _);
+    }
 }
 public record Roles(params string[] Names);

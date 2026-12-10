@@ -36,6 +36,8 @@ internal static class Program
         else {var desktop=new BatterySwapping.App.App();desktop.InitializeComponent();app=desktop;}
         var login=new LoginWindow();
         new BatterySwapping.App.Views.Dialogs.SafetyInspectionDialog("Kiểm tra biên bản");
+        new BatterySwapping.App.Views.Dialogs.CreateCustomerDialog();
+        Check(true,"customer creation and handover dialog loads");
         Check(true,"structured safety inspection window loads");
         Check(login.FindName("txtUsername")!=null,"original XAML login loads");
         var dashboard=new StationDashboardView();

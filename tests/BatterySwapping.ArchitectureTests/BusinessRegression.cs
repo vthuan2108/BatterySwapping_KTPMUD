@@ -45,6 +45,33 @@ internal static class BusinessRegression
         business.ResolvePayment(methodPay.Id,"Succeeded",1);
         Check((string?)store.Read(db=>db.Scalar("SELECT PhuongThuc FROM dbo.LichSuNapTien WHERE MaGiaoDichNganHang=@id",("@id",methodPay.Id)))=="ChuyenKhoan","payment method persists into PhuongThuc ledger");
         Denied(()=>business.CreatePayment(customer,new(10000,Guid.NewGuid().ToString(),null,"InvalidMethod")),"unknown payment method rejected");
+        string initialPin="INIT-"+suffix;
+        store.Write(db=>db.Exec("INSERT dbo.Pin(MaPin,LoaiPin,SoC,SoH,NhietDo,TrangThai) VALUES(@p,@t,95,98,28,N'DaDay')",
+            ("@p",initialPin),("@t",business.GetPolicy().SupportedBatteryType)));
+        var registration=customerRequest with {
+            Username="reg_"+suffix,Phone="06"+DateTime.UtcNow.Ticks.ToString()[^12..],
+            RequestId=Guid.NewGuid().ToString(),InitialBatteryId=initialPin
+        };
+        int registered=business.RegisterCustomer(registration,1);
+        Check(business.RegisterCustomer(registration,1)==registered,"registration retry returns the same customer and handover");
+        Check((string?)store.Read(db=>db.Scalar("SELECT MaPinDangMuon FROM dbo.KhachHang WHERE MaKH=@id",("@id",registered)))==initialPin,
+            "new customer receives selected battery in the creation transaction");
+        Check(store.Read(db=>Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssHandovers WHERE CustomerId=@id",("@id",registered))))==1,
+            "registration creates one handover audit");
+        var invalid=registration with {Username="bad_"+suffix,Phone="05"+DateTime.UtcNow.Ticks.ToString()[^12..],RequestId=Guid.NewGuid().ToString()};
+        Denied(()=>business.RegisterCustomer(invalid,1),"cannot register another customer with an already assigned battery");
+        Check(store.Read(db=>db.Scalar("SELECT MaTK FROM dbo.TaiKhoan WHERE TenDangNhap=@u",("@u",invalid.Username)))==null,
+            "failed handover rolls back account creation");
+        Denied(()=>business.ArchiveCustomer(registered,1),"cannot archive a customer still holding a battery");
+        var archivedRequest=registration with {Username="arc_"+suffix,Phone="04"+DateTime.UtcNow.Ticks.ToString()[^12..],
+            InitialBatteryId=null,RequestId=Guid.NewGuid().ToString()};
+        int archived=business.CreateCustomer(archivedRequest);
+        int account=business.ArchiveCustomer(archived,1);
+        Check(store.Read(db=>db.Scalar("SELECT MaKH FROM dbo.KhachHang WHERE MaKH=@id",("@id",archived)))!=null &&
+            (string?)store.Read(db=>db.Scalar("SELECT TrangThai FROM dbo.TaiKhoan WHERE MaTK=@id",("@id",account)))=="DaLuuTru",
+            "archiving keeps customer records and disables account");
+        Denied(()=>new BssEngine(store).Login(new LoginRequest(archivedRequest.Username,archivedRequest.Password)),
+            "archived customer cannot log in");
     }
     static void Check(bool ok,string name){if(!ok)throw new Exception("FAIL "+name);Console.WriteLine("PASS "+name);}
     static void Denied(Action action,string name){try{action();}catch(DomainException){Check(true,name);return;}throw new Exception("FAIL "+name);}

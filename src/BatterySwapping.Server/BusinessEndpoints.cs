@@ -8,6 +8,14 @@ public static class BusinessEndpoints
     {
         var admin=new Roles("Admin");var staff=new Roles("Admin","KyThuatVien");
         api.MapPost("/customers/create",(CreateCustomerRequest r,SqlStore db)=>Results.Ok(new{customerId=new BusinessOperations(db).CreateCustomer(r)})).WithMetadata(admin);
+        api.MapPost("/customers/register",(HttpContext c,CreateCustomerRequest r,SqlStore db)=>
+            Results.Ok(new{customerId=new BusinessOperations(db).RegisterCustomer(r,User(c).Id)})).WithMetadata(admin);
+        api.MapPost("/customers/{id:int}/archive",(int id,HttpContext c,SqlStore db,AuthSessions sessions,ILoggerFactory logs)=>{
+            int account=new BusinessOperations(db).ArchiveCustomer(id,User(c).Id);
+            sessions.RemoveUser(account);
+            logs.CreateLogger("Customers").LogInformation("Archived customer {CustomerId} actor {ActorId}",id,User(c).Id);
+            return Results.Ok(new {customerId=id});
+        }).WithMetadata(admin);
         api.MapGet("/inventory",(SqlStore db)=>new BusinessOperations(db).GetInventory()).WithMetadata(staff);
         api.MapGet("/consistency",(SqlStore db)=>new BusinessOperations(db).Consistency()).WithMetadata(admin);
         api.MapPost("/handovers",(HttpContext c,HandoverRequest r,SqlStore db)=>new BusinessOperations(db).Handover(r,User(c).Id)).WithMetadata(admin);

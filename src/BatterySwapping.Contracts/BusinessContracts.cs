@@ -1,6 +1,6 @@
 using System;
 namespace BatterySwapping.Contracts;
-public record CreateCustomerRequest(string Username,string Password,string Name,string Phone,string? Email,string LicensePlate,string RequestId);
+public record CreateCustomerRequest(string Username,string Password,string Name,string Phone,string? Email,string LicensePlate,string RequestId,string? InitialBatteryId=null);
 public record HandoverRequest(int CustomerId,string BatteryId,string Note,string RequestId);
 public record CreatePaymentRequest(decimal Amount,string RequestId,int? CustomerId=null,string Method="CongGiaLap");
 public record PaymentResultRequest(string Result);

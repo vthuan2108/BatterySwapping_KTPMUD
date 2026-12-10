@@ -79,7 +79,7 @@ namespace BatterySwapping.Core.Services
         public List<KhachHang> GetAllCustomers()
         {
             var list = new List<KhachHang>();
-            string sql = "SELECT MaKH, MaTK, HoTen, SoDienThoai, Email, BienSoXe, SoDuVi, MaPinDangMuon, MaTheRFID, MaQR, NgayDangKy FROM dbo.KhachHang ORDER BY MaKH DESC";
+            string sql = "SELECT k.MaKH,k.MaTK,k.HoTen,k.SoDienThoai,k.Email,k.BienSoXe,k.SoDuVi,k.MaPinDangMuon,k.MaTheRFID,k.MaQR,k.NgayDangKy FROM dbo.KhachHang k LEFT JOIN dbo.TaiKhoan t ON t.MaTK=k.MaTK WHERE t.TrangThai IS NULL OR t.TrangThai<>N'DaLuuTru' ORDER BY k.MaKH DESC";
             DataTable dt = DatabaseHelper.ExecuteDataTable(sql);
 
             foreach (DataRow row in dt.Rows)

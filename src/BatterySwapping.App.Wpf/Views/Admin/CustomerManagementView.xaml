@@ -18,6 +18,7 @@
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Tạo khách hàng và bàn giao pin" Style="{StaticResource PrimaryButtonStyle}" Click="CreateCustomerClick" Margin="0,0,8,0"/>
                 <Button Content="💳 Nạp Tiền Vào Ví" Style="{StaticResource PrimaryButtonStyle}" Click="BtnTopUp_Click" Margin="0,0,8,0"/>
                 <Button Content="🔄 Làm mới" Style="{StaticResource OutlineButtonStyle}" Click="BtnRefresh_Click"/>
             </StackPanel>
@@ -53,7 +54,7 @@
                       BorderThickness="0" Background="White" RowHeight="38" HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#F1F5F9">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="MÃ KH" Binding="{Binding MaKH}" FontWeight="Bold" Width="70"/>
+                    <DataGridTextColumn Header="MÃ KH" Binding="{Binding MaKH, StringFormat=KH-{0:D4}}" FontWeight="Bold" Width="100"/>
                     <DataGridTextColumn Header="HỌ VÀ TÊN" Binding="{Binding HoTen}" FontWeight="SemiBold" Width="180"/>
                     <DataGridTextColumn Header="SỐ ĐIỆN THOẠI" Binding="{Binding SoDienThoai}" Width="130"/>
                     <DataGridTextColumn Header="BIỂN SỐ XE" Binding="{Binding BienSoXe}" FontWeight="Bold" Foreground="{StaticResource SecondaryBrush}" Width="120"/>
@@ -63,7 +64,10 @@
                     <DataGridTemplateColumn Header="THAO TÁC" Width="*">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <Button Content="Nạp tiền" Style="{StaticResource OutlineButtonStyle}" Padding="6,2" FontSize="11" Click="BtnRowTopUp_Click" Tag="{Binding}"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Nạp tiền" Style="{StaticResource OutlineButtonStyle}" Padding="6,2" FontSize="11" Click="BtnRowTopUp_Click" Tag="{Binding}"/>
+                                    <Button Content="Xóa hồ sơ" Style="{StaticResource OutlineButtonStyle}" Padding="6,2" Margin="8,0,0,0" FontSize="11" Click="ArchiveCustomerClick" Tag="{Binding}"/>
+                                </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
