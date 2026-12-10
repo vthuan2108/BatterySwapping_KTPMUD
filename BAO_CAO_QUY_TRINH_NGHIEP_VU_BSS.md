@@ -1,5 +1,8 @@
 # BÁO CÁO TỔNG HỢP KIẾN TRÚC & QUY TRÌNH NGHIỆP VỤ HỆ THỐNG TRẠM ĐỔI PIN (BSS)
 
+> Rà soát ngày 10/12/2026 sau các thay đổi mới: xem [kết quả kiểm chứng, sai khác tài liệu và luồng còn lỗi](docs/RA_SOAT_LUONG_2026-12-10.md).
+> Các phần bên dưới còn mô tả phiên bản trước sửa ở tạo khách, BMS và bảo trì. Không dùng những mô tả đó làm bằng chứng nghiệm thu bản hiện tại.
+
 > **Dự án:** Hệ thống Trạm Đổi Pin Xe Điện Thông Minh (Battery Swapping System - BSS)
 > **Phiên bản:** 2.5 — đối chiếu mã nguồn tại commit `d9b71f9`, ngày 26/11/2026
 > **Định dạng:** Văn bản thuần túy (Text-only, không chèn hình ảnh hay mã sơ đồ đồ họa)

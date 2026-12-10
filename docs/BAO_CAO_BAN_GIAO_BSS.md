@@ -1,5 +1,7 @@
 # Báo cáo bàn giao công việc — Battery Swapping System
 
+> Đây là ảnh chụp bàn giao trước các sửa đổi ngày 10/12. Kết quả sau sửa và các luồng chưa hoàn thiện được ghi trong [biên bản rà soát](RA_SOAT_LUONG_2026-12-10.md).
+
 **Đề tài:** Hệ thống quản lý mạng lưới tủ đổi pin tự động cho xe máy điện  
 **Học phần:** Kỹ thuật Phần mềm Ứng dụng (KTPMUD)  
 **Sinh viên:** Đào Văn Thuận — MSSV 202414395  

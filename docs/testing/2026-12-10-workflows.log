@@ -1,0 +1,396 @@
+Changed database context to 'BssArchitectureTests_20261121'.
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+Changed database context to 'BssArchitectureTests_20261121'.
+Changed database context to 'BssArchitectureTests_20261121'.
+Changed database context to 'BssArchitectureTests_20261121'.
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+
+(0 rows affected)
+Checking identity information: current identity value 'NULL'.
+DBCC execution completed. If DBCC printed error messages, contact your system administrator.
+Checking identity information: current identity value 'NULL'.
+DBCC execution completed. If DBCC printed error messages, contact your system administrator.
+Checking identity information: current identity value 'NULL'.
+DBCC execution completed. If DBCC printed error messages, contact your system administrator.
+Checking identity information: current identity value 'NULL'.
+DBCC execution completed. If DBCC printed error messages, contact your system administrator.
+Checking identity information: current identity value 'NULL'.
+DBCC execution completed. If DBCC printed error messages, contact your system administrator.
+Checking identity information: current identity value 'NULL'.
+DBCC execution completed. If DBCC printed error messages, contact your system administrator.
+
+(6 rows affected)
+
+(2 rows affected)
+
+(16 rows affected)
+
+(4 rows affected)
+
+(8 rows affected)
+
+(8 rows affected)
+
+(3 rows affected)
+
+(2 rows affected)
+
+(1 rows affected)
+>>> ĐÃ KHỞI TẠO DỮ LIỆU MẪU CHO CSDL BATTERYSWAPPINGDB THÀNH CÔNG! <<<
+Changed database context to 'BssArchitectureTests_20261121'.
+>>> [OK] Đ? KH?I T?O THÀNH CÔNG 5 VIEW H? TH?NG TRONG BATTERYSWAPPINGDB! <<<
+Changed database context to 'BssArchitectureTests_20261121'.
+>>> [OK] Đ? KH?I T?O THÀNH CÔNG 5 STORED PROCEDURES H? TH?NG TRONG BATTERYSWAPPINGDB! <<<
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.91
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:02.90
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.00
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.85
+PASS anonymous cannot access admin data
+PASS customer cannot control station
+PASS legacy password migrated to salted PBKDF2
+PASS real MQTT telemetry reaches backend
+PASS partial telemetry cannot refresh station safety
+PASS public snapshot does not leak device lease secret
+PASS second active simulator rejected
+PASS idempotent session creation
+PASS simultaneous customers reserve distinct resources
+PASS cancel retains resources until physical close ACK
+PASS door opens only after device acknowledgement
+PASS in-flight reservation survives real server restart before receipt
+PASS charged transaction survives real server restart before collection
+PASS wallet charged exactly once
+PASS duplicate physical event cannot duplicate payment
+PASS sessions survive engine recreation
+PASS identifier cannot issue login token
+PASS HTTP cannot forge physical swap events
+PASS identifier cannot provision customer
+PASS valid QR code logs in driver01
+PASS QR login returns driver01 KhachHang session
+PASS valid RFID card logs in driver01
+PASS RFID login returns driver01 KhachHang session
+PASS invalid QR code returns 401
+PASS phone number rejected by kiosk-scan
+PASS unsupported scan method returns 400
+PASS short scan code returns 400
+PASS admin role cannot log in via kiosk-scan
+PASS topup request starts pending
+PASS technician cannot confirm payment
+PASS payment callback credits once
+PASS customer cannot create payment for someone else
+PASS admin cannot use customer self-topup fallback
+PASS payment callback persists chosen PhuongThuc
+PASS UNLOCK_MAINTENANCE unlocks empty slot cleanly
+PASS safe alert resolution marks DaXuLy=1 without locking healthy slot
+PASS received old battery leaves customer custody before charge
+PASS hot receipt cannot be reset before five minutes
+PASS first thermal episode recovers automatically without technician confirmation
+PASS return old battery after restart does not charge wallet
+PASS return old battery restores custody only after device event
+PASS overheat telemetry triggers SQL cutoff and lock
+PASS cooled pin still requires closing alert before station restore
+PASS cooldown persisted for minimum five real minutes
+PASS cooled slot remains locked before five minutes
+PASS server restart preserves cooldown deadline
+PASS automatic recovery waits for device acknowledgement
+PASS safe acknowledgement resolves alert
+PASS raw slot control cannot bypass maintenance reservation
+PASS replaced battery moves to quarantine
+PASS replacement preserves registered BMS instead of inventing 100 percent
+PASS station cutoff protects all slots
+PASS device offline after five seconds
+PASS offline device cannot start a swap
+RESULT 54 PASSED
+PASS reset CC snapshot matches 23S LFP profile
+PASS reset CV snapshot limits voltage and tapers current
+PASS small battery respects half-C charging limit
+PASS isolated reset never starts charging
+PASS salt is random
+PASS PBKDF2 roundtrip
+PASS hash is not a password
+PASS wrong password denied
+PASS generic note cannot replace structured inspection
+PASS empty inspection template rejected
+PASS structured inspection accepted
+PASS customer retry returns same profile
+PASS customer retry rejects changed password
+PASS customer wallet starts zero
+PASS customer has no invented battery
+PASS pending payment does not credit wallet
+PASS payment creation is idempotent
+PASS payment repeated success credits exactly once
+PASS final payment result immutable
+PASS failed payment cannot become success
+PASS handover updates inventory owner
+PASS same battery cannot be handed to another customer
+PASS handover audit is idempotent
+PASS concurrent handovers have exactly one winner
+PASS cabinet battery cannot be assigned as warehouse stock
+PASS cancelled payment cannot credit wallet
+PASS failed and cancelled payments leave wallet unchanged
+PASS single payment ledger entry
+PASS payment method persists into PhuongThuc ledger
+PASS unknown payment method rejected
+PASS registration retry returns the same customer and handover
+PASS new customer receives selected battery in the creation transaction
+PASS registration creates one handover audit
+PASS cannot register another customer with an already assigned battery
+PASS failed handover rolls back account creation
+PASS cannot archive a customer still holding a battery
+PASS archiving keeps customer records and disables account
+PASS archived customer cannot log in
+PASS 45-54.9C preventive protection zeroes charging current without cooldown isolation
+PASS charging current resumes once temperature drops below 45C
+PASS commands queued before overheating are not dispatched after isolation
+PASS queued station restore cannot bypass new cooldown
+PASS queued door unlock cannot bypass new cooldown
+PASS overheat creates exactly five real minutes of isolation
+PASS overheat locks the affected cabinet slot
+PASS repeated hot telemetry extends cooldown via sliding 5-minute window without recounting incident
+PASS repeated hot telemetry updates LastHotAt and keeps StableUnder35Since null
+PASS sliding cooldown deadline survives engine recreation
+PASS cooled pin cannot open before five minutes
+PASS technician cannot reset before five minutes
+PASS requested device command dispatched
+PASS unaffected slot remains independently operable
+PASS 4 minutes 59 seconds is still locked
+PASS 4 minutes 59 seconds cannot queue automatic recovery
+PASS five minutes expiring while hot never unlocks or queues recovery
+PASS episode 1 persists exact count and Admin requirement
+PASS episode 1 count survives engine recreation
+PASS episode 1 exactly 35 degrees is insufficient for recovery
+PASS episode 1 single <35C reading does not immediately queue automatic recovery
+PASS telemetry gap restarts continuous stability instead of counting unobserved time
+PASS spike to 36C resets StableUnder35Since timer
+PASS no automatic recovery after 36C spike
+PASS 9 seconds under 35C is still insufficient for recovery
+PASS episode 1 rejects technician manual reset and waits for automation
+PASS episode 1 rejects unnecessary Admin manual reset
+PASS episode 1 queues exactly one automatic recovery command
+PASS automatic command targets the same battery and episode without Admin authorization
+PASS requested device command dispatched
+PASS queue and dispatch do not unlock before device acknowledgement
+PASS hot automatic success acknowledgement cannot finish recovery
+PASS rejected hot acknowledgement preserves isolation
+PASS episode 1 safe automatic ACK clears lock and preserves incident history
+PASS completed recovery is not queued again
+PASS episode 2 starts a fresh five-minute deadline
+PASS episode 2 counts once despite repeated hot telemetry
+PASS episode 2 remains locked before minimum deadline
+PASS episode 2 even Admin cannot reset before deadline
+PASS episode 2 persists exact count and Admin requirement
+PASS episode 2 count survives engine recreation
+PASS episode 2 exactly 35 degrees is insufficient for recovery
+PASS episode 2 single <35C reading does not immediately queue automatic recovery
+PASS episode 2 rejects technician manual reset and waits for automation
+PASS episode 2 rejects unnecessary Admin manual reset
+PASS episode 2 queues exactly one automatic recovery command
+PASS automatic command targets the same battery and episode without Admin authorization
+PASS requested device command dispatched
+PASS queue and dispatch do not unlock before device acknowledgement
+PASS episode 2 safe automatic ACK clears lock and preserves incident history
+PASS completed recovery is not queued again
+PASS episode 3 starts a fresh five-minute deadline
+PASS third-episode migration is repeatable and preserves timer, battery, count and active history
+PASS episode 3 counts once despite repeated hot telemetry
+PASS episode 3 remains locked before minimum deadline
+PASS episode 3 even Admin cannot reset before deadline
+PASS episode 3 persists exact count and Admin requirement
+PASS episode 3 count survives engine recreation
+PASS episode 3 exactly 35 degrees is insufficient for recovery
+PASS episode 3 single <35C reading does not immediately queue automatic recovery
+PASS third episode Admin reset rejected before 10s continuous <35C stability
+PASS third episode stays locked and never queues automatic reset
+PASS third episode technician cannot approve recovery
+PASS third episode cannot bypass Admin reset through door command
+PASS requested device command dispatched
+PASS third reset records Admin approval for the current episode
+PASS Admin approval alone still requires device acknowledgement
+PASS safe Admin recovery clears the third lock and resets incident counter
+PASS Admin maintenance completes only after safe acknowledgement
+PASS ThermalStates exposes TotalIncidents >= 3 and LastAdminResetAt after first Admin reset
+PASS requested device command dispatched
+PASS ordinary nonthermal technician maintenance remains available
+PASS ordinary maintenance completes without changing cleared thermal history
+PASS first incident after Admin reset begins a new automatic-recovery cycle
+PASS manual unlock cannot bypass active thermal cooldown
+PASS direct alert resolve rejected during active thermal cooldown
+PASS requested device command dispatched
+PASS empty slot can be locked for maintenance
+PASS requested device command dispatched
+PASS empty slot unlocks cleanly via UNLOCK_MAINTENANCE
+PASS requested device command dispatched
+PASS moving battery to another slot preserves cumulative IncidentCount (2)
+PASS requested device command dispatched
+PASS third cumulative thermal episode across slots requires Admin
+PASS requested device command dispatched
+PASS Admin reset clears cross-slot streak
+PASS battery thermal state resets streak while preserving total incident audit
+PASS ThermalStates exposes cumulative TotalIncidents = 6 without PermanentLock yet
+PASS thermal audit log records Admin resets
+PASS requested device command dispatched
+PASS requested device command dispatched
+PASS UNLOCK_MAINTENANCE unlocks 40C non-overheated slot without <35C requirement
+PASS safe alert resolve marks DaXuLy=1 without locking healthy slot
+PASS 7th cumulative overheat sets PermanentLock=true and RequiresAdmin=true
+PASS permanently locked battery never queues AUTO_RESET_ALARM
+PASS 7th cumulative episode blocks RESET_ALARM even by Admin
+PASS requested device command dispatched
+PASS REPLACE_BATTERY moves permanently locked battery to Quarantine and clears slot lock while preserving PermanentLock
+PASS smoke/runaway sets station TrangThaiHoatDong to TamDung immediately
+PASS smoke/runaway locks all cabinet slots and zeroes pin current
+PASS smoke/runaway creates KhanCap smoke/runaway IoT alert
+PASS smoke/runaway marks EmergencyCutoff and EmergencyShutdown
+PASS requested device command dispatched
+PASS auto-queued CUT_OFF executes and completes cleanly
+PASS retained emergency does not flood completed safe cutoff commands
+PASS retained emergency without active heat does not extend cooling deadline
+PASS emergency cooldown never queues automatic reset
+PASS emergency cooldown rejects technician reset
+PASS smoke-exposed battery cannot be reset even by Admin
+PASS simulation reset cannot bypass emergency recall
+PASS legacy high incident count exposes permanent lock to simulator
+PASS requested device command dispatched
+PASS retry reuses failed recall order
+PASS requested device command dispatched
+PASS recall rejects ACK while pin is still in the slot
+PASS invalid ACK leaves maintenance pending
+PASS recall keeps the retired battery permanently blocked and station locked
+PASS recall completes with an empty slot and the old battery in Quarantine, without using stock
+PASS technician cannot restore station with emergency history
+PASS requested device command dispatched
+PASS station restores without a written note after Admin requests it and device confirms
+PASS simulation reset after recall preserves the retired battery's history
+RESULT cooldown regression passed without waiting or accelerating the production timer
+PASS reset preserves ownership, wallets, history, IDs, capacity and external batteries
+PASS reset acknowledges scenario alerts and preserves their history
+PASS reset rotates simulator lease
+PASS lost-response retry returns identical reset without randomizing again
+PASS new simulation starts sequence at minus one
+PASS query status and payload are both cancelled
+PASS random BMS stays bounded with first two occupied slots ready
+PASS opening simulator creates a controlled random sample
+PASS startup response retry cannot randomize twice
+PASS startup preserves customers, assets and finance
+PASS startup leaves customer-owned conflicting battery untouched
+PASS startup cannot clear a maintenance lock
+PASS rejected startup preserves BMS
+PASS startup preserves a stopped station
+PASS wrong lease cannot reset simulation
+PASS reset SoC range for cabinet slot 1
+PASS random BMS remains in normal initial ranges
+PASS reset seeds a charging current within the 0.5C/15A and 23S voltage limits
+PASS reset SoC range for cabinet slot 2
+PASS random BMS remains in normal initial ranges
+PASS reset seeds a charging current within the 0.5C/15A and 23S voltage limits
+PASS reset SoC range for cabinet slot 3
+PASS random BMS remains in normal initial ranges
+PASS reset seeds a charging current within the 0.5C/15A and 23S voltage limits
+PASS unapplied pending reset has no stored outcome
+PASS unapplied pending reset recovers after idle with its current lease
+PASS completed idle retry returns its outcome without resetting continued state
+PASS normal reset closes and unlocks every slot
+PASS reset starts a new incident streak
+PASS reset cancels harmless QUERY in stored payload
+PASS wrong lease cannot reset
+PASS pending physical command blocks reset
+PASS Sent physical command blocks reset
+PASS Unconfirmed physical command blocks reset
+PASS active swap blocks reset
+PASS maintenance resource lock blocks reset
+PASS independent reset generates a varied initial BMS sample
+PASS reset preserves station isolation and stops charging
+PASS old client cannot replay reset after simulator takeover
+PASS previous simulator cannot replay reset after ownership changes
+PASS all reset and rejection paths preserve financial and ownership records
+RESULT simulation reset regression passed
+PASS admin does not use customer kiosk
+PASS technician cannot manage wallets
+PASS customer has kiosk
+PASS guest has no operating controls
+PASS cooled temporary lock is amber, not red
+PASS temporary cooldown has explicit status text
+PASS third thermal incident is red until Admin recovery
+PASS recovered full battery returns green
+PASS customer creation and handover dialog loads
+PASS structured safety inspection window loads
+PASS original XAML login loads
+PASS original cabinet dashboard loads
+PASS original battery management loads
+PASS original customer management loads
+PASS original safety alerts load
+PASS swap session workspace loads
+PASS overview loads
+PASS customer wallet loads
+PASS driver profile wallet and personal history load
+PASS support states translated
+PASS completed session has no cancellation
+PASS Admin kiosk menu
+PASS Admin financial overview menu
+PASS Admin business operations permission
+PASS Admin customer administration menu
+PASS global cutoff removed for Admin
+PASS KyThuatVien kiosk menu
+PASS KyThuatVien financial overview menu
+PASS KyThuatVien business operations permission
+PASS KyThuatVien customer administration menu
+PASS global cutoff removed for KyThuatVien
+PASS KhachHang kiosk menu
+PASS KhachHang financial overview menu
+PASS KhachHang business operations permission
+PASS KhachHang customer administration menu
+PASS global cutoff removed for KhachHang
+PASS original main navigation loads
+PASS Admin cannot enter customer swap workflow
+PASS admin business workspace loads
+PASS device-confirmed swap workspace loads
+PASS in-app physical OLD_INSERTED shortcut removed
+PASS in-app physical NEW_TAKEN shortcut removed
+PASS CC/CV, coulomb counting, termination, health, temperature guards and accelerated integration
+PASS BMS charge, cutoff, full charge, time scale, stable SoH
+PASS Plan 2 BMS preventive hysteresis, sliding extension, 10s stability and runaway physics
+PASS device reset cooling, automatic replacement, registered BMS and return safety
+PASS Plan 2 controller metrics, runaway, preventive hold, permanent lock and MQTT telemetry
+PASS existing maintenance recovery, elapsed ticks and idempotent reset
+PASS persisted MQTT client, pending reset lease recovery and adopted reset lease
