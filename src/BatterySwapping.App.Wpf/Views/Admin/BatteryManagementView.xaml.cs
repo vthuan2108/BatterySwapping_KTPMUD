@@ -15,13 +15,20 @@ namespace BatterySwapping.App.Views.Admin
     {
         private readonly BatteryService _batteryService;
         private List<Pin> _allBatteries = new();
+        private readonly System.Windows.Threading.DispatcherTimer _refreshTimer = new()
+        {
+            Interval = TimeSpan.FromSeconds(2)
+        };
+        private bool _loading;
 
         public BatteryManagementView()
         {
             InitializeComponent();
             _batteryService = new BatteryService();
             btnAddBattery.Visibility=NavigationPolicy.For(AuthService.CurrentUser?.VaiTro).WalletAdministration?Visibility.Visible:Visibility.Collapsed;
-            Loaded += (s, e) => LoadBatteries();
+            _refreshTimer.Tick += (_, _) => LoadBatteries();
+            Loaded += (_, _) => { LoadBatteries(); _refreshTimer.Start(); };
+            Unloaded += (_, _) => _refreshTimer.Stop();
         }
 
         public async void LoadBatteries()
@@ -31,16 +38,22 @@ namespace BatterySwapping.App.Views.Admin
                 Dispatcher.Invoke(LoadBatteries);
                 return;
             }
+            if (_loading) return;
+            _loading = true;
             try
             {
+                string? selected = (dgBatteries.SelectedItem as Pin)?.MaPin;
                 _allBatteries = await _batteryService.GetAllBatteries() ?? new();
                 FilterData();
+                if (selected != null)
+                    dgBatteries.SelectedItem = _allBatteries.Find(pin => pin.MaPin == selected);
             }
             catch (Exception ex)
             {
                 BssApi.ReportError(ex);
                 // Safe ignore
             }
+            finally { _loading = false; }
         }
 
         private void FilterData()
