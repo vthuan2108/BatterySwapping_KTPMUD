@@ -114,15 +114,15 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         db.Exec("INSERT dbo.BssCommands VALUES(@id,@s,@state,@p)",("@id",c.CommandId),("@s",station),("@state",c.Status),("@p",Serialize(c)));return c;
     }
     public DeviceCommand RequestCommand(string station,CommandRequest request,bool admin=false) => store.Write(db=>{
+        Require((request.InspectionReport?.Length ?? 0) <= 1000,"Ghi chú lệnh vượt quá 1000 ký tự.");
         if(request.Command=="RESTORE_STATION" && Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.CanhBaoIoT WHERE MaTram=@s AND MucDoNghiemTrong=N'KhanCap' AND LoaiCanhBao LIKE N'%khói%'",("@s",station)))>0){
             Require(admin,"Khôi phục trạm từng ngắt khẩn cần Admin xác nhận.");
-            Require(SafetyInspection.IsComplete(request.InspectionReport),"Biên bản cần đủ Nguyên nhân, Thao tác và Kết quả (mỗi mục ít nhất 5 ký tự).");
         }
         Require(request.Command!="RESTORE_STATION" || !CoolingLocked(db,station),"Trạm còn ngăn đang khóa làm mát.");
         if(request.Command is "UNLOCK_SLOT" or "REPLACE_BATTERY" or "UNLOCK_MAINTENANCE")Require(!CoolingLocked(db,station,request.SlotNumber),"Ngăn đang khóa làm mát; cần xác nhận an toàn sau tối thiểu 5 phút.");
         Require(request.Command!="RESTORE_STATION" || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.CanhBaoIoT WHERE MaTram=@s AND DaXuLy=0",("@s",station)))==0,"Xử lý các cảnh báo đang mở trước khi khôi phục trạm.");
         Require(request.Command != "RESTORE_STATION" || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssMaintenance m JOIN dbo.BssMaintenanceLocks l ON l.MaintenanceId=m.Id WHERE m.StationId=@s",("@s",station)))==0,"Trạm còn phiếu bảo trì chưa đối soát.");
-        Require(request.Command is not ("RESET_ALARM" or "REPLACE_BATTERY"),"Tạo phiếu bảo trì để xử lý hoặc thay pin.");
+        Require(request.Command != "RESET_ALARM" && !RemovesBattery(request.Command),"Tạo phiếu bảo trì để xử lý, thu hồi hoặc thay pin.");
         Require(Status(db,station).Online || request.Command=="CUT_OFF","Simulator mất kết nối.");
         Require(request.Command is "CUT_OFF" or "RESTORE_STATION" or "UNLOCK_SLOT" or "CLOSE_SLOT" or "LOCK_SLOT" or "UNLOCK_MAINTENANCE" or "RESET_ALARM" or "TRIGGER_OVERHEAT" or "REPLACE_BATTERY","Lệnh không được hỗ trợ.");
         if(request.Command=="CUT_OFF")
@@ -149,7 +149,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
             }
         }
         var queued=Queue(db,station,request.Command,request.SlotNumber,request.BatteryId);
-        if(request.InspectionReport!=null){queued.Note=request.InspectionReport;Save(db,queued);}
+        if(!string.IsNullOrWhiteSpace(request.InspectionReport)){queued.Note=request.InspectionReport.Trim();Save(db,queued);}
         return queued;
     });
     public SwapSession Resume(string id) => store.Write(db=>{
@@ -263,25 +263,29 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
             if(c.SessionId!=null){var session=db.Payload<SwapSession>("BssSessions",c.SessionId);if(session!=null && Active(session)){session.State="NeedsAssistance";session.Note=c.Note;Save(db,session);}}return;}
         var t=m.Slots.SingleOrDefault(t=>t.SlotNumber==c.SlotNumber);
         if(c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY" or "RETURN_OLD_BATTERY" or "UNLOCK_MAINTENANCE")Require(!CoolingLocked(db,c.StationId,c.SlotNumber),"Ngăn chưa kết thúc cách ly làm mát.");
-        if(c.Command=="REPLACE_BATTERY" && CoolingLocked(db,c.StationId,c.SlotNumber))
+        if(RemovesBattery(c.Command) && (c.Command=="RECALL_BATTERY" || CoolingLocked(db,c.StationId,c.SlotNumber)))
         {
             Require(HasActivePermanentLockAtSlot(db,c.StationId,c.SlotNumber),"Ngăn chưa kết thúc cách ly làm mát.");
             ValidateThermalRecovery(db,c);
         }
         if(c.Command=="RESTORE_STATION")Require(!CoolingLocked(db,c.StationId),"Trạm còn ngăn khóa làm mát.");
         if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM")ValidateThermalRecovery(db,c);
-        if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM" or "REPLACE_BATTERY")
+        if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM" || RemovesBattery(c.Command))
         {
             Require((string?)db.Scalar("SELECT TrangThaiHoatDong FROM dbo.TramPin WHERE MaTram=@s",("@s",c.StationId))=="HoatDong" || c.PreserveStationLock,"Trạm đã bị ngắt; không được mở khóa bằng phản hồi phục hồi nhiệt cũ.");
             Require(t!=null && t.Temperature<35 && !t.IsDoorOpen && !t.IsOverheated && !t.IsSmokeDetected && !t.IsThermalRunaway && t.IsLocked==c.PreserveStationLock,"Chưa có telemetry an toàn để mở khóa.");
             if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM")
                 Require((string?)db.Scalar("SELECT MaPinHienTai FROM dbo.NganTu WHERE MaTram=@s AND SoThuTu=@n",("@s",c.StationId),("@n",c.SlotNumber))==t!.BatteryId,"Pin tại ngăn đã thay đổi.");
-            if(c.Command=="REPLACE_BATTERY")
+            if(RemovesBattery(c.Command))
             {
-                Require(t!.BatteryId==c.BatteryId,"Pin thay thế không khớp.");
+                bool recall=c.Command=="RECALL_BATTERY";
+                string? newBatteryId=recall?null:c.BatteryId;
                 var old=(string?)db.Scalar("SELECT MaPinHienTai FROM dbo.NganTu WHERE MaTram=@s AND SoThuTu=@n",("@s",c.StationId),("@n",c.SlotNumber));
                 Require(old!=null,"Không có pin cũ để tháo.");
-                db.Exec("UPDATE dbo.Pin SET TrangThai=N'DaThuHoi',DongDien=0 WHERE MaPin=@old; DELETE dbo.BssBatteryLocations WHERE BatteryId IN(@old,@new); INSERT dbo.BssBatteryLocations(BatteryId,Location) VALUES(@old,'Quarantine'); UPDATE dbo.NganTu SET MaPinHienTai=@new WHERE MaTram=@s AND SoThuTu=@n; UPDATE dbo.Pin SET SoC=@soc,SoH=@soh,DienAp=@v,DongDien=0 WHERE MaPin=@new",("@old",old),("@new",c.BatteryId),("@s",c.StationId),("@n",c.SlotNumber),("@soc",t.Soc),("@soh",t.Soh),("@v",t.Voltage));
+                if(recall) Require(old==c.BatteryId && t!.BatteryId==null && t.Current==0 && !t.IsCharging,
+                    "Chưa xác nhận tháo đúng pin và để ngăn trống.");
+                else Require(t!.BatteryId==newBatteryId,"Pin thay thế không khớp.");
+                db.Exec("UPDATE dbo.Pin SET TrangThai=N'DaThuHoi',DongDien=0 WHERE MaPin=@old; DELETE dbo.BssBatteryLocations WHERE BatteryId IN(@old,@new); INSERT dbo.BssBatteryLocations(BatteryId,Location) VALUES(@old,'Quarantine'); UPDATE dbo.NganTu SET MaPinHienTai=@new,CuaDangMo=0 WHERE MaTram=@s AND SoThuTu=@n; UPDATE dbo.Pin SET SoC=@soc,SoH=@soh,DienAp=@v,DongDien=0 WHERE MaPin=@new",("@old",old),("@new",newBatteryId),("@s",c.StationId),("@n",c.SlotNumber),("@soc",t!.Soc),("@soh",t.Soh),("@v",t.Voltage));
             }
             db.Exec("UPDATE p SET NhietDo=@t,TrangThai=CASE WHEN SoC>=90 THEN N'DaDay' ELSE N'DangSac' END FROM dbo.Pin p JOIN dbo.NganTu n ON n.MaPinHienTai=p.MaPin WHERE n.MaTram=@s AND n.SoThuTu=@n; UPDATE dbo.NganTu SET KhoaBaoTri=@keep,TrangThaiNgan=CASE WHEN MaPinHienTai IS NULL THEN N'Trong' ELSE N'CoPin' END WHERE MaTram=@s AND SoThuTu=@n; UPDATE dbo.CanhBaoIoT SET DaXuLy=1,NguoiXuLy=N'Backend: device ACK',ThoiGianXuLy=GETDATE() WHERE MaTram=@s AND MaNgan=@n AND DaXuLy=0",("@s",c.StationId),("@n",c.SlotNumber),("@t",t!.Temperature),("@keep",c.PreserveStationLock));
         }
@@ -308,7 +312,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         }
         else if(c.Command=="RETURN_OLD_BATTERY") Require(t!=null && t.BatteryId==c.BatteryId && t.IsDoorOpen && !t.IsLocked && t.Temperature<=45,"Pin cũ chưa an toàn để trả.");
         else if(c.Command=="EJECT_BATTERY") Require(t!=null && t.BatteryId==c.BatteryId && t.IsDoorOpen && !t.IsLocked && t.Temperature<=45 && t.Soc>=90 && t.Soh>=80,"Pin không thể cấp.");
-        if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM" or "REPLACE_BATTERY")ClearThermalCooldown(db,c);
+        if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM" || RemovesBattery(c.Command))ClearThermalCooldown(db,c);
         c.Status="Completed";Save(db,c);
         CompleteMaintenance(db,c);
         if(c.Command=="CLOSE_SLOT" && c.SessionId!=null)
@@ -338,7 +342,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
             if(s==null || (!Active(s) && c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY")) { c.Status="Cancelled";Save(db,c);return null; }
         }
         if(c.Command=="RESTORE_STATION" && (CoolingLocked(db,c.StationId) || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.CanhBaoIoT WHERE MaTram=@s AND DaXuLy=0",("@s",c.StationId)))>0 || Convert.ToInt32(db.Scalar("SELECT COUNT(*) FROM dbo.BssMaintenance m JOIN dbo.BssMaintenanceLocks l ON l.MaintenanceId=m.Id WHERE m.StationId=@s",("@s",c.StationId)))>0)){c.Status="Failed";c.Note="Trạm chưa hoàn tất xử lý cảnh báo/bảo trì.";Save(db,c);return null;}
-        if(c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY" or "RETURN_OLD_BATTERY" or "REPLACE_BATTERY" or "UNLOCK_MAINTENANCE" && CoolingBlocksCommand(db,c.StationId,c.SlotNumber,c.Command)){
+        if((c.Command is "UNLOCK_SLOT" or "EJECT_BATTERY" or "RETURN_OLD_BATTERY" or "UNLOCK_MAINTENANCE" || RemovesBattery(c.Command)) && CoolingBlocksCommand(db,c.StationId,c.SlotNumber,c.Command)){
             c.Status="Failed";c.Note="Ngăn đang khóa làm mát.";Save(db,c);
             db.Exec("UPDATE dbo.BssMaintenance SET Status='Cancelled',Result=@note WHERE CommandId=@id; DELETE l FROM dbo.BssMaintenanceLocks l JOIN dbo.BssMaintenance m ON m.Id=l.MaintenanceId WHERE m.CommandId=@id",("@note",c.Note),("@id",c.CommandId));
             if(c.SessionId!=null){var interrupted=db.Payload<SwapSession>("BssSessions",c.SessionId);if(interrupted!=null&&Active(interrupted)){interrupted.State="NeedsAssistance";interrupted.Note=c.Note;Save(db,interrupted);}}
@@ -347,7 +351,7 @@ public sealed partial class BssEngine(SqlStore store,TimeProvider? clock=null)
         if(c.Command=="UNLOCK_MAINTENANCE" && ((string?)db.Scalar("SELECT TrangThaiHoatDong FROM dbo.TramPin WHERE MaTram=@s",("@s",c.StationId))!="HoatDong" || db.Scalar("SELECT MaintenanceId FROM dbo.BssMaintenanceLocks WHERE Resource=@r",("@r",$"slot:{c.StationId}:{c.SlotNumber}"))!=null || Convert.ToDecimal(db.Scalar("SELECT COALESCE(p.NhietDo,25) FROM dbo.NganTu n LEFT JOIN dbo.Pin p ON p.MaPin=n.MaPinHienTai WHERE n.MaTram=@s AND n.SoThuTu=@n",("@s",c.StationId),("@n",c.SlotNumber))??25m)>=55m)){
             c.Status="Failed";c.Note="Ngăn không đủ điều kiện mở khóa bảo trì thủ công.";Save(db,c);return null;
         }
-        if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM" or "REPLACE_BATTERY")c.PreserveStationLock=(string?)db.Scalar("SELECT TrangThaiHoatDong FROM dbo.TramPin WHERE MaTram=@s",("@s",c.StationId))!="HoatDong";
+        if(c.Command is "RESET_ALARM" or "AUTO_RESET_ALARM" || RemovesBattery(c.Command))c.PreserveStationLock=(string?)db.Scalar("SELECT TrangThaiHoatDong FROM dbo.TramPin WHERE MaTram=@s",("@s",c.StationId))!="HoatDong";
         c.Status="Sent";c.SentAt=DateTimeOffset.UtcNow;Save(db,c);return c;
     });
     public void Tick() => store.Write(db=>{

@@ -99,8 +99,8 @@
                     <StackPanel>
                         <TextBlock Text="THỰC HIỆN NGHIỆP VỤ KỸ THUẬT" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10"/>
 
-                        <TextBlock Text="Ghi chú thao tác bảo trì" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                        <TextBox x:Name="txtNote" Style="{StaticResource ModernTextBoxStyle}" Text="Kiểm tra BMS định kỳ, làm mát và thử tải hoàn tất." Margin="0,0,0,12"/>
+                        <TextBlock Text="Ghi chú bảo trì (không bắt buộc)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                        <TextBox x:Name="txtNote" Style="{StaticResource ModernTextBoxStyle}" MaxLength="1000" Margin="0,0,0,12"/>
 
                         <!-- Lựa chọn hành động bảo dưỡng -->
                         <Button x:Name="btnMaintain" Content="🛠️ Yêu cầu xử lý và chờ thiết bị xác nhận" Style="{StaticResource PrimaryButtonStyle}" Click="BtnMaintain_Click" Margin="0,0,0,12"/>
@@ -117,6 +117,8 @@
                             <ComboBox x:Name="txtNewPinId" Grid.Column="0" DisplayMemberPath="BatteryId" Margin="0,0,8,0"/>
                             <Button Grid.Column="1" Content="🔄 Thay bằng pin kho" Style="{StaticResource OutlineButtonStyle}" Click="BtnReplace_Click" FontWeight="Bold"/>
                         </Grid>
+                        <Button x:Name="btnRecall" Content="Thu hồi pin và để trống ngăn" Style="{StaticResource OutlineButtonStyle}"
+                                Click="BtnRecall_Click" Visibility="Collapsed" Margin="0,0,0,10"/>
                     </StackPanel>
                 </Border>
             </StackPanel>

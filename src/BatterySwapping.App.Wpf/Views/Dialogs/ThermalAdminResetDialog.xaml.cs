@@ -55,7 +55,7 @@ namespace BatterySwapping.App.Views.Dialogs
         {
             InitializeComponent();
 
-            lblStationHeader.Text = $"Trạm {stationId} • Kiểm tra điều kiện an toàn nhiệt và lập biên bản hiện trường";
+            lblStationHeader.Text = $"Trạm {stationId} • Kiểm tra điều kiện an toàn nhiệt";
 
             var now = DateTimeOffset.UtcNow;
             var slotMap = (slots ?? Array.Empty<NganTu>()).ToDictionary(s => s.SoThuTu);
@@ -139,7 +139,7 @@ namespace BatterySwapping.App.Views.Dialogs
 
             var blockReasons = new List<string>();
             if (permanentLock)
-                blockReasons.Add($"Pin đã bị KHÓA VĨNH VIỄN ({totalIncidents} lần quá nhiệt) — bắt buộc chuyển sang REPLACE_BATTERY để thu hồi.");
+                blockReasons.Add($"Pin đã khóa vĩnh viễn ({totalIncidents} lần quá nhiệt). Hãy mở bảo trì ngăn để thu hồi.");
             if (!cooldownElapsed)
                 blockReasons.Add($"Chưa hết thời gian khóa an toàn 5 phút ({cooldownText}).");
             if (!stabilityElapsed)
@@ -215,18 +215,14 @@ namespace BatterySwapping.App.Views.Dialogs
                 lblSlotConditionTitle.Foreground = new SolidColorBrush(Color.FromRgb(21, 128, 61));
                 lblSlotConditionDesc.Foreground = new SolidColorBrush(Color.FromRgb(22, 101, 52));
                 lblSlotConditionTitle.Text = $"✅ NGĂN #{item.SlotNumber} ({item.BatteryId}): ĐỦ ĐIỀU KIỆN RESET AN TOÀN";
-                lblSlotConditionDesc.Text = $"Đã đủ 5 phút làm mát và ổn định dưới 35°C liên tục 10 giây (hiện tại {item.TemperatureText}). Nhập biên bản kiểm tra hiện trường ≥ 10 ký tự để xác nhận.";
+                lblSlotConditionDesc.Text = $"Đã đủ 5 phút làm mát và ổn định dưới 35°C liên tục 10 giây (hiện tại {item.TemperatureText}).";
             }
         }
 
         private void TxtInspectionReport_TextChanged(object sender, TextChangedEventArgs e)
         {
             int len = txtInspectionReport.Text?.Trim().Length ?? 0;
-            bool complete=SafetyInspection.IsComplete(txtInspectionReport.Text);
-            lblReportCharCount.Text = complete ? $"{len} ký tự (Đủ ba mục)" : "Cần đủ ba mục";
-            lblReportCharCount.Foreground = complete
-                ? new SolidColorBrush(Color.FromRgb(21, 128, 61))
-                : new SolidColorBrush(Color.FromRgb(180, 83, 9));
+            lblReportCharCount.Text = $"{len} / 1000";
         }
 
         private void BtnResetAlarm_Click(object sender, RoutedEventArgs e)
@@ -244,13 +240,6 @@ namespace BatterySwapping.App.Views.Dialogs
             }
 
             string report = txtInspectionReport.Text?.Trim() ?? string.Empty;
-            if (!SafetyInspection.IsComplete(report))
-            {
-                var inspection=new SafetyInspectionDialog("Biên bản phục hồi nhiệt"){Owner=this};
-                if(inspection.ShowDialog()!=true)return;
-                report=inspection.Report;txtInspectionReport.Text=report;
-            }
-
             SelectedSlotNumber = item.SlotNumber;
             SelectedBatteryId = item.BatteryId == "--" ? null : item.BatteryId;
             InspectionReport = report;

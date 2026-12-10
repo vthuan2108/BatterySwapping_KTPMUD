@@ -17,9 +17,9 @@ internal static class CooldownRegression
         string lease = engine.Lease(new DeviceLease(station, "cooldown-regression")).LeaseId;
         long sequence = 0;
         var slots = new[] { new SlotTelemetry(1, pin, 95, 96, 65, 73, 0, false, false, true), new SlotTelemetry(2, null, 0, 0, 28, 0, 0, false, false, false) };
-        void Send(string? command = null, string? ev = null, int? slot = null, string? battery = null)
+        void Send(string? command = null, string? ev = null, int? slot = null, string? battery = null, bool success = true)
         {
-            engine.Receive(new DeviceMessage(1, station, lease, Guid.NewGuid().ToString("N"), ++sequence, DateTimeOffset.UtcNow, ev ?? (command == null ? null : "ACK"), command, null, slot, battery, true, slots));
+            engine.Receive(new DeviceMessage(1, station, lease, Guid.NewGuid().ToString("N"), ++sequence, DateTimeOffset.UtcNow, ev ?? (command == null ? null : "ACK"), command, null, slot, battery, success, slots));
         }
         MaintenanceOrder Reset(bool admin = false, int slot = 1, string note = "Cooldown regression kiểm tra hiện trường", string? report = "Biên bản kiểm tra an toàn thực tế đạt chuẩn.")
             => engine.CreateMaintenance(new MaintenanceOrderRequest(station, slot, "RESET_ALARM", null, note, Guid.NewGuid().ToString(), report?.Length>=10 ? $"Nguyên nhân: Nhiệt tăng lặp lại\nThao tác: {report}\nKết quả: Số đo đã được kiểm tra" : report), 1, admin);
@@ -173,9 +173,7 @@ internal static class CooldownRegression
                     Check(Automatic().Length == 2 && Locked() && Cooldown().ClearedAt == null, "third episode stays locked and never queues automatic reset");
                     Denied(() => Reset(), "third episode technician cannot approve recovery");
                     Denied(() => engine.RequestCommand(station, new CommandRequest("UNLOCK_SLOT", 1)), "third episode cannot bypass Admin reset through door command");
-                    Denied(() => Reset(true, note: "Ngắn", report: null), "third episode Admin reset rejects inspection report shorter than 10 chars");
-                    Denied(() => Reset(true, note: "Kiểm tra an toàn và mở khóa bảo trì", report: null), "third episode Admin reset rejects legacy generic default note");
-                    var reset = Reset(true); var command = Claim(reset.CommandId);
+                    var reset = Reset(true, note: "", report: null); var command = Claim(reset.CommandId);
                     Check(command.AdminThermalReset && command.ThermalStartedAt == Cooldown().StartedAt, "third reset records Admin approval for the current episode");
                     Check(Locked() && Cooldown().ClearedAt == null, "Admin approval alone still requires device acknowledgement");
                     slots[0] = slots[0] with { Temperature = 30, IsLocked = command.PreserveStationLock }; Send(reset.CommandId);
@@ -304,24 +302,33 @@ internal static class CooldownRegression
             Denied(() => Reset(false, slot: 2), "emergency cooldown rejects technician reset");
             Denied(()=>Reset(true,slot:2),"smoke-exposed battery cannot be reset even by Admin");
             Denied(()=>new SimulationOperations(store).Reset(station,new ResetSimulationRequest(Guid.NewGuid().ToString(),"cooldown-regression",lease)),"simulation reset cannot bypass emergency recall");
-            string cleanPin="CLEAN-"+suffix;
-            store.Write(db=>db.Exec("INSERT dbo.Pin(MaPin,LoaiPin,SoC,SoH,NhietDo,TrangThai) VALUES(@p,N'Lithium LFP 72V-30Ah',96,98,28,N'DaDay'); INSERT dbo.BssBatteryLocations VALUES(@p,'Warehouse')",("@p",cleanPin)));
             string report="Nguyên nhân: Phát hiện khói giả lập\nThao tác: Dừng nguồn nhiệt và kiểm tra số đo\nKết quả: Đủ cách ly, nhiệt ổn định và sẵn sàng thu hồi";
-            var replacement=engine.CreateMaintenance(new MaintenanceOrderRequest(station,2,"REPLACE_BATTERY",cleanPin,report,Guid.NewGuid().ToString(),report),1,true);
-            Claim(replacement.CommandId);
-            slots[1]=new SlotTelemetry(2,cleanPin,96,98,28,73,0,false,false,true);
-            Send(replacement.CommandId);
-            Check(Cooldown(2).ClearedAt!=null && Locked(2) && engine.ThermalStates().Single(x=>x.BatteryId==repPin).PermanentLock,"emergency replacement keeps recalled battery permanently blocked and station locked");
-            Denied(()=>engine.RequestCommand(station,new CommandRequest("RESTORE_STATION",InspectionReport:report)),"technician cannot restore station with emergency history");
-            Denied(()=>engine.RequestCommand(station,new CommandRequest("RESTORE_STATION"),true),"Admin restore requires structured inspection report");
+            store.Write(db=>db.Exec("UPDATE dbo.BssBatteryThermalState SET PermanentLock=0,EmergencyShutdown=0,TotalIncidents=9 WHERE BatteryId=@p",("@p",repPin)));
+            Check(engine.ThermalStates().Single(x=>x.BatteryId==repPin).PermanentLock,"legacy high incident count exposes permanent lock to simulator");
+            var recall=engine.CreateMaintenance(new MaintenanceOrderRequest(station,2,"RECALL_BATTERY",null,"",Guid.NewGuid().ToString()),1,true);
+            Claim(recall.CommandId);
+            Send(recall.CommandId,success:false);
+            var retry=engine.RetryMaintenance(recall.Id,true);
+            Check(retry.Id==recall.Id && retry.CommandId!=recall.CommandId,"retry reuses failed recall order");
+            recall=retry;
+            Claim(recall.CommandId);
+            Denied(()=>Send(recall.CommandId),"recall rejects ACK while pin is still in the slot");
+            Check(engine.MaintenanceOrders().Single(x=>x.Id==recall.Id).Status=="Pending","invalid ACK leaves maintenance pending");
+            slots[1]=new SlotTelemetry(2,null,0,0,28,0,0,false,false,true);
+            Send(recall.CommandId);
+            Check(Cooldown(2).ClearedAt!=null && Locked(2) && engine.ThermalStates().Single(x=>x.BatteryId==repPin).PermanentLock,"recall keeps the retired battery permanently blocked and station locked");
+            Check(engine.MaintenanceOrders().Single(x=>x.Id==recall.Id).Status=="Completed" &&
+                store.Read(db=>db.Scalar("SELECT MaPinHienTai FROM dbo.NganTu WHERE MaTram=@s AND SoThuTu=2",("@s",station)))==null &&
+                new BusinessOperations(store).GetInventory().Single(x=>x.BatteryId==repPin).Location=="Quarantine",
+                "recall completes with an empty slot and the old battery in Quarantine, without using stock");
+            Denied(()=>engine.RequestCommand(station,new CommandRequest("RESTORE_STATION")),"technician cannot restore station with emergency history");
             foreach(var alert in store.Read(db=>db.Rows("SELECT MaCB FROM dbo.CanhBaoIoT WHERE MaTram=@s AND DaXuLy=0",("@s",station))))
                 engine.ResolveAlert((int)alert["MaCB"]!,"Admin",report);
-            var restore=engine.RequestCommand(station,new CommandRequest("RESTORE_STATION",InspectionReport:report),true);
+            var restore=engine.RequestCommand(station,new CommandRequest("RESTORE_STATION"),true);
             Claim(restore.CommandId);slots[0]=slots[0] with {IsLocked=false};slots[1]=slots[1] with {IsLocked=false};Send(restore.CommandId);
-            Check(!Locked(2) && engine.Commands(station).Single(x=>x.CommandId==restore.CommandId).Note==report,"station restores only after recall, alert resolution, Admin inspection and device ACK");
+            Check(!Locked(2) && engine.Commands(station).Single(x=>x.CommandId==restore.CommandId).Status=="Completed","station restores without a written note after Admin requests it and device confirms");
             new SimulationOperations(store).Reset(station,new ResetSimulationRequest(Guid.NewGuid().ToString(),"cooldown-regression",lease));
-            Check(engine.ThermalStates().Single(x=>x.BatteryId==repPin).PermanentLock,"simulation reset after replacement preserves recall of removed historical battery");
-            store.Write(db=>db.Exec("UPDATE dbo.NganTu SET MaPinHienTai=NULL WHERE MaTram=@s AND SoThuTu=2; DELETE dbo.Pin WHERE MaPin=@p",("@s",station),("@p",cleanPin)));
+            Check(engine.ThermalStates().Single(x=>x.BatteryId==repPin).PermanentLock,"simulation reset after recall preserves the retired battery's history");
 
             Console.WriteLine("RESULT cooldown regression passed without waiting or accelerating the production timer");
         }

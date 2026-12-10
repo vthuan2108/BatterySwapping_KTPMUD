@@ -27,7 +27,7 @@ public sealed partial class BssEngine
         Convert.ToInt32(r["TotalIncidents"]),
         Convert.ToBoolean(r["RequiresAdmin"]),
         r["LastAdminResetAt"] as DateTimeOffset?,
-        r.TryGetValue("PermanentLock", out var pl) && pl != null && Convert.ToBoolean(pl),
+        IsPermanentThermalState(r),
         r.TryGetValue("EmergencyShutdown", out var es) && es != null && Convert.ToBoolean(es)
     );
 
@@ -45,12 +45,13 @@ public sealed partial class BssEngine
         if (string.IsNullOrWhiteSpace(batteryId) || db.Scalar("SELECT OBJECT_ID('dbo.BssBatteryThermalState')") == null)
             return false;
         var row = db.Rows("SELECT * FROM dbo.BssBatteryThermalState WHERE BatteryId=@b", ("@b", batteryId)).SingleOrDefault();
-        if (row == null) return false;
-        bool perm = row.TryGetValue("PermanentLock", out var pl) && pl != null && Convert.ToBoolean(pl);
-        perm |= row.TryGetValue("EmergencyShutdown", out var es) && es != null && Convert.ToBoolean(es);
-        int total = Convert.ToInt32(row["TotalIncidents"]);
-        return perm || total >= PermanentLockThreshold;
+        return row != null && IsPermanentThermalState(row);
     }
+
+    static bool IsPermanentThermalState(Dictionary<string, object?> row) =>
+        Convert.ToInt32(row["TotalIncidents"]) >= PermanentLockThreshold ||
+        (row.TryGetValue("PermanentLock", out var pl) && Convert.ToBoolean(pl)) ||
+        (row.TryGetValue("EmergencyShutdown", out var es) && Convert.ToBoolean(es));
 
     static bool HasActivePermanentLockAtSlot(Db db, string station, int? slot)
     {
@@ -60,7 +61,7 @@ public sealed partial class BssEngine
     }
 
     static bool CoolingBlocksCommand(Db db, string station, int? slot, string command) =>
-        CoolingLocked(db, station, slot) && !(command == "REPLACE_BATTERY" && HasActivePermanentLockAtSlot(db, station, slot));
+        CoolingLocked(db, station, slot) && !(RemovesBattery(command) && HasActivePermanentLockAtSlot(db, station, slot));
 
     void RequireCooldownElapsed(Db db, string station, int slot)
     {
@@ -238,7 +239,7 @@ public sealed partial class BssEngine
         if (activeRow == null) return;
         var cooldown = CooldownRow(activeRow);
         var now = CooldownNow;
-        bool isReplace = c.Command == "REPLACE_BATTERY";
+        bool isReplace = RemovesBattery(c.Command);
         bool resetStreak = !isReplace && (cooldown.RequiresAdmin || cooldown.EmergencyCutoff) && c.AdminThermalReset;
         int updatedCount = (resetStreak || isReplace) ? 0 : cooldown.IncidentCount;
         bool updatedReq = !isReplace && !c.AdminThermalReset && cooldown.RequiresAdmin;
@@ -259,7 +260,7 @@ public sealed partial class BssEngine
 
             if (db.Scalar("SELECT OBJECT_ID('dbo.BssBatteryThermalEvents')") != null)
             {
-                string ev = isReplace ? "ReplaceQuarantine" : (resetStreak ? "AdminReset" : (c.Command == "AUTO_RESET_ALARM" ? "AutoReset" : "ManualReset"));
+                string ev = c.Command == "RECALL_BATTERY" ? "RecallQuarantine" : isReplace ? "ReplaceQuarantine" : (resetStreak ? "AdminReset" : (c.Command == "AUTO_RESET_ALARM" ? "AutoReset" : "ManualReset"));
                 db.Exec("INSERT dbo.BssBatteryThermalEvents(BatteryId,StationId,SlotNumber,EventType,StreakCount,TotalCount,RequiresAdmin,ActorCommandId,OccurredAt) VALUES(@b,@s,@n,@ev,@c,@t,@req,@cmd,@now)",
                     ("@b", cooldown.BatteryId), ("@s", c.StationId), ("@n", c.SlotNumber), ("@ev", ev), ("@c", updatedCount), ("@t", total), ("@req", updatedReq), ("@cmd", c.CommandId), ("@now", now));
             }
@@ -307,10 +308,10 @@ public sealed partial class BssEngine
         RequireCooldownElapsed(db, command.StationId, command.SlotNumber!.Value);
         Require(command.ThermalStartedAt == cooldown.StartedAt, "Lệnh phục hồi không thuộc đợt quá nhiệt hiện tại.");
         bool permanentLock = IsBatteryPermanentlyLocked(db, cooldown.BatteryId);
-        Require(!permanentLock || command.Command == "REPLACE_BATTERY", "Pin đã khóa vĩnh viễn do quá nhiệt lặp lại quá giới hạn; bắt buộc thay thu hồi vào Quarantine bằng REPLACE_BATTERY.");
+        Require(!permanentLock || RemovesBattery(command.Command), "Pin đã khóa vĩnh viễn. Hãy thu hồi để trống ngăn hoặc thay bằng pin kho.");
         Require(cooldown.StableUnder35Since != null && CooldownNow >= cooldown.StableUnder35Since.Value.AddSeconds(StableUnder35Seconds),
             $"Pin cần duy trì ổn định dưới 35°C liên tục ít nhất {StableUnder35Seconds} giây trước khi phục hồi.");
-        if (command.Command != "REPLACE_BATTERY")
+        if (!RemovesBattery(command.Command))
         {
             Require((!cooldown.RequiresAdmin && !cooldown.EmergencyCutoff) || (command.Command == "RESET_ALARM" && command.AdminThermalReset),
                 "Ngăn đã quá nhiệt lần thứ 3 hoặc báo động khẩn; cần admin xác nhận.");

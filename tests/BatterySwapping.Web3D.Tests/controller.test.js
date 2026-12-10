@@ -50,10 +50,9 @@ now+=10000;updateSafety(st);
 assert.equal(st.commands.reset.waitingForCooling,false,'technician reset completes after real deadline and 10s safe temperature');
 assert.equal(slot.isLocked,false,'safe confirmed pin unlocks after five minutes and 10s <35C');
 handleCommand({stationId:st.id,commandId:'replace',command:'REPLACE_BATTERY',slotNumber:1,batteryId:'NEW'});
-assert.equal(slot.batteryId,'OLD','replacement waits for physical simulation');
-elements['replacement-action'].onclick();
+assert.equal(slot.batteryId,'NEW','replacement completes without a web button');
 assert.equal(slot.batteryId,'NEW');assert.equal(slot.soc,91);assert.equal(slot.soh,87);assert.equal(slot.temperature,29);
-assert(sent.some(x=>x[3]?.commandId==='replace' && x[3].success),'replacement acknowledged after manual action');
+assert(sent.some(x=>x[3]?.commandId==='replace' && x[3].success),'replacement acknowledges the new slot state automatically');
 handleCommand({stationId:st.id,commandId:'bad',command:'REPLACE_BATTERY',slotNumber:1,batteryId:'UNKNOWN'});
 assert(sent.some(x=>x[3]?.commandId==='bad' && !x[3].success),'unknown replacement battery rejected');
 slot.temperature=55;Bms.protect(slot);
@@ -71,7 +70,7 @@ assert.equal(fresh.cooldownUntil,localDeadline+1000,'authoritative later deadlin
 now=fresh.cooldownUntil+1;fresh.temperature=30;
 syncCooldowns(st,[{slotNumber:1,batteryId:'FRESH',startedAt:new TestDate(now-301001).toISOString(),unlockAfter:new TestDate(now-1).toISOString(),clearedAt:new TestDate(now).toISOString()}]);
 assert.equal(fresh.isOverheated,false,'backend confirmed clearance removes completed latch');
-console.log('PASS device reset cooling, deferred replacement, registered BMS and return safety');
+console.log('PASS device reset cooling, automatic replacement, registered BMS and return safety');
 
 // The first two episodes need a backend command, even after cooling and five minutes.
 for(let incident=1;incident<=3;incident++){
@@ -139,6 +138,23 @@ assert.equal(lateCutoff.isLocked,true,'a newer emergency cutoff survives an olde
 tick(1);assert.equal(lateCutoff.current,0,'emergency cutoff keeps charging off');
 st.cutOffLatched=false;
 
+const recall = {id:1,batteryId:'RECALL',hasBattery:true,soc:60,soh:90,temperature:28,current:0,
+  voltage:72,isLocked:true,permanentLock:true,stableUnder35Since:now-10000,cooldownUntil:now};
+st.slots=[recall];st.commands={};st.cutOffLatched=true;
+st.snapshot={status:{online:true},operatingState:'TamDung',sessions:[],batteries:[]};
+recall.temperature=40;
+handleCommand({stationId:st.id,commandId:'recall',command:'RECALL_BATTERY',slotNumber:1,batteryId:'RECALL',preserveStationLock:true});
+assert.equal(recall.batteryId,'RECALL','automatic recall waits for safe temperature');
+assert(!sent.some(x=>x[3]?.commandId==='recall'),'unsafe state does not produce an ACK');
+recall.temperature=28;
+handleCommand({stationId:st.id,commandId:'recall',command:'RECALL_BATTERY',slotNumber:1,batteryId:'RECALL',preserveStationLock:true});
+assert.equal(recall.batteryId,null,'recall executes automatically with no warehouse battery');
+assert.equal(recall.isLocked,true,'recall preserves emergency station lock');
+assert(sent.some(x=>x[3]?.commandId==='recall' && x[3].success),'recall ACK confirms physical removal');
+handleCommand({stationId:st.id,commandId:'recall',command:'RECALL_BATTERY',slotNumber:1,batteryId:'RECALL',preserveStationLock:true});
+assert.equal(recall.batteryId,null,'duplicate recall cannot change the empty slot again');
+st.cutOffLatched=false;
+
 // Plan 2 explicit assertions in controller
 // 1. Sliding 5m extension on re-overheat (>= 55C extends cooldownUntil to lastHotAt + 5m)
 const slideSlot={id:1,batteryId:'SLIDE',hasBattery:true,soc:40,soh:90,temperature:60,voltage:72,current:0};
@@ -204,7 +220,6 @@ now=permSlot.cooldownUntil+1;permSlot.temperature=30;updateSafety(st);now+=10000
 handleCommand({stationId:st.id,commandId:'perm-reset',command:'RESET_ALARM',slotNumber:1,batteryId:'PERM'});
 assert(sent.some(x=>x[3]?.commandId==='perm-reset'&&!x[3].success),'PermanentLock blocks RESET_ALARM');
 handleCommand({stationId:st.id,commandId:'perm-replace',command:'REPLACE_BATTERY',slotNumber:1,batteryId:'NEW2'});
-elements['replacement-action'].onclick();
 assert.equal(permSlot.batteryId,'NEW2','PermanentLock allows REPLACE_BATTERY after 5m + 10s <35C');
 assert.equal(permSlot.permanentLock,false);
 
@@ -248,6 +263,20 @@ vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/mqttSync.js','utf8
   context.crypto={randomUUID:()=> 'same-reset-request'};
   context.MqttSync.clientId=()=> 'client';context.MqttSync.leaseId=()=> 'old-lease';
   context.MqttSync.applyLease=(id,lease)=>{appliedLease=lease;};
+  st.slots=[];st.pending=[];st.commands={};st.leased=true;st.resetting=false;
+  context.MqttSync.json=async()=>({
+    status:{online:true},operatingState:'TamDung',sessions:[],batteries:[],
+    slots:[{soThuTu:1,maPinHienTai:'LATE-RECALL',soC:95,soH:90,nhietDo:28,dienAp:73,dongDien:0,cuaDangMo:false,khoaBaoTri:true}],
+    thermalStates:[{batteryId:'LATE-RECALL',incidentCount:3,totalIncidents:9,permanentLock:true}],
+    cooldowns:[{slotNumber:1,batteryId:'LATE-RECALL',startedAt:new TestDate(now-320000).toISOString(),
+      unlockAfter:new TestDate(now-20000).toISOString(),stableUnder35Since:new TestDate(now-15000).toISOString()}],
+    commands:[{stationId:st.id,commandId:'pending-before-reload',command:'RECALL_BATTERY',
+      status:'Unconfirmed',slotNumber:1,batteryId:'LATE-RECALL',preserveStationLock:true}]
+  });
+  await snapshotRefresh(st.id);
+  assert.equal(st.slots[0].batteryId,null,'unconfirmed maintenance resumes from snapshot without a browser action');
+  assert.equal(st.slots[0].isLocked,true);
+  assert(sent.some(x=>x[3]?.commandId==='pending-before-reload' && x[3].success));
   const snapshot={status:{online:true},operatingState:'HoatDong',sessions:[],commands:[],cooldowns:[],batteries:[{maPin:'RANDOM',dungLuongThietKe:45}],slots:[{soThuTu:1,maPinHienTai:'RANDOM',soC:47,soH:92,nhietDo:29,dienAp:73.816,dongDien:15,cuaDangMo:false,khoaBaoTri:false}]};
   let requestId=null;
   context.MqttSync.json=async(path,options)=>{
@@ -270,7 +299,7 @@ vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/mqttSync.js','utf8
   assert.equal(st.slots[0].soc,47);assert.equal(st.slots[0].designCapacityAh,45);
   assert.equal(st.pending.length,0);assert.equal(Object.keys(st.commands).length,0);
   const first=st.slots[0].soc;await snapshotRefresh(st.id);assert.equal(st.slots[0].soc,first,'refresh preserves server randomized reset data');
-  const before=st.slots[0].soc;tick(17.5);assert(Math.abs(st.slots[0].soc-before-15*17.5/3600/(45*.92)*100)<1e-9,'controller advances by actual elapsed seconds');
+  const before=st.slots[0].soc;tick(17.5);assert(Math.abs(st.slots[0].soc-before-1.5*.98*15*17.5/3600/(45*.92)*100)<1e-9,'controller applies 1.5x charge acceleration');
   context.MqttSync.json=async()=>{const error=Error('maintenance active');error.status=409;throw error;};
   await assert.rejects(resetSimulation('admin-token',st.id));
   assert.equal(st.resetting,false,'definitive first-request rejection resumes the existing station');
@@ -289,5 +318,5 @@ vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/mqttSync.js','utf8
   await resetSimulation('admin-token',st.id);
   assert.equal(st.leased,true,'successful replay activates the returned lease');
   assert.equal(appliedLease,'saved-result-lease');assert.equal(st.resetting,false);
-  console.log('PASS first two automatic recoveries, third admin lock, elapsed ticks and idempotent reset');
+  console.log('PASS existing maintenance recovery, elapsed ticks and idempotent reset');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>{global.Date=RealDate;});

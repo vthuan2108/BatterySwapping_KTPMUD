@@ -21,7 +21,6 @@ namespace BatterySwapping.App.Views.Dialogs
         private string _stationId = "TRAM-BK01";
         private int _slotNumber = 1;
         private bool _permanentLock;
-        private bool _requiresAdminThermalReset;
 
         public BatteryMaintenanceDialog(Pin pin, string? stationId = null, int? slotNumber = null)
         {
@@ -76,8 +75,6 @@ namespace BatterySwapping.App.Views.Dialogs
             }
 
             _permanentLock = (thermalState?.PermanentLock ?? false) || (thermalState?.TotalIncidents ?? 0) >= 7;
-            _requiresAdminThermalReset = (activeCooldown != null && (activeCooldown.RequiresAdmin || activeCooldown.IncidentCount >= 3 || activeCooldown.EmergencyCutoff))
-                                         || (thermalState?.RequiresAdmin ?? false);
             bool hasChronicOverheat = thermalState != null && thermalState.TotalIncidents >= 3;
 
             if (_permanentLock)
@@ -90,10 +87,10 @@ namespace BatterySwapping.App.Views.Dialogs
                 lblChronicOverheatTitle.Text = $"⛔ KHÓA VĨNH VIỄN / THU HỒI ({thermalState?.TotalIncidents ?? 7} LẦN QUÁ NHIỆT)";
                 lblChronicOverheatDesc.Text =
                     $"Pin {_pin.MaPin} đã vượt ngưỡng an toàn và bị KHÓA VĨNH VIỄN (PermanentLock / Quarantine). " +
-                    "Thao tác RESET_ALARM đã bị vô hiệu hóa; Admin/Kỹ thuật viên bắt buộc chọn pin kho và nhấn \"🔄 Thay bằng pin kho\" (REPLACE_BATTERY) để thu hồi.";
+                    "Chọn Thu hồi pin và để trống ngăn. Nếu có pin kho đạt chuẩn, có thể thay pin trong cùng thao tác.";
 
                 btnMaintain.IsEnabled = false;
-                btnMaintain.ToolTip = "Pin đang khóa vĩnh viễn — chỉ cho phép REPLACE_BATTERY (Thay bằng pin kho).";
+                btnMaintain.ToolTip = "Pin đang khóa vĩnh viễn và cần thu hồi.";
             }
             else if (hasChronicOverheat)
             {
@@ -166,6 +163,7 @@ namespace BatterySwapping.App.Views.Dialogs
             }
 
             // Gợi ý mã pin mới
+            btnRecall.Visibility = _permanentLock ? Visibility.Visible : Visibility.Collapsed;
             txtNewPinId.ItemsSource=(await BssApi.Client.Get<List<BatteryInventoryItem>>("inventory")).Where(p=>p.Location=="Warehouse"&&!p.Reserved).ToList();
 
             } catch(Exception ex){BssApi.Error(ex);}
@@ -176,39 +174,24 @@ namespace BatterySwapping.App.Views.Dialogs
         {
             if (_permanentLock)
             {
-                MessageBox.Show("Pin đang bị KHÓA VĨNH VIỄN (PermanentLock). Không thể thực hiện RESET_ALARM — vui lòng dùng \"🔄 Thay bằng pin kho\" (REPLACE_BATTERY).",
+                MessageBox.Show("Pin đang khóa vĩnh viễn. Hãy thu hồi để trống ngăn hoặc thay bằng pin kho.",
                     "Khóa vĩnh viễn", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             string rawNote = txtNote?.Text?.Trim() ?? string.Empty;
-            if(_requiresAdminThermalReset && !SafetyInspection.IsComplete(rawNote)){
-                var inspection=new SafetyInspectionDialog("Biên bản phục hồi nhiệt"){Owner=this};
-                if(inspection.ShowDialog()!=true)return;
-                rawNote=inspection.Report;txtNote!.Text=rawNote;
-            }
-            if (_requiresAdminThermalReset && rawNote.Length < 10)
-            {
-                MessageBox.Show("Ngăn đang yêu cầu Admin xác nhận reset quá nhiệt: vui lòng nhập ghi chú / biên bản kiểm tra hiện trường tối thiểu 10 ký tự.",
-                    "Thiếu biên bản kiểm tra", MessageBoxButton.OK, MessageBoxImage.Warning);
-                txtNote?.Focus();
-                return;
-            }
 
             var sourceButton=sender as System.Windows.Controls.Button;
             if(sourceButton!=null)sourceButton.IsEnabled=false;
             try {
 
             string technicianName = AuthService.CurrentUser?.HoTen ?? "Kỹ thuật viên Trạm";
-            string note = string.IsNullOrWhiteSpace(rawNote) ? "Bảo dưỡng kỹ thuật BMS hoàn tất" : rawNote;
-            string? inspectionReport = _requiresAdminThermalReset || rawNote.Length >= 10 ? rawNote : null;
-
-            var outcome = await _batteryService.MaintainBattery(_stationId, _slotNumber, _pin.MaPin, technicianName, note, inspectionReport);
+            var outcome = await _batteryService.MaintainBattery(_stationId, _slotNumber, _pin.MaPin, technicianName, rawNote);
             if (outcome.Success)
             {
                 MessageBox.Show($"Đã hoàn tất bảo dưỡng pin {_pin.MaPin} tại trạm {_stationId} (Ngăn #{_slotNumber})!\n" +
                                 $"• Thiết bị đã xác nhận xử lý; xem telemetry mới nhất\n" +
-                                $"• Ngăn tủ đã được mở khóa bảo trì\n" +
+                                $"• Trạng thái khóa cập nhật theo trạng thái của trạm\n" +
                                 $"• Cảnh báo an toàn đã được giải quyết",
                                 "Bảo dưỡng thành công", MessageBoxButton.OK, MessageBoxImage.Information);
                 DialogResult = true;
@@ -237,12 +220,7 @@ namespace BatterySwapping.App.Views.Dialogs
             }
 
             string technicianName = AuthService.CurrentUser?.HoTen ?? "Kỹ thuật viên Trạm";
-            string note = txtNote?.Text?.Trim() ?? "Thay thế bằng pin kho đã đăng ký";
-            if(_permanentLock){
-                var inspection=new SafetyInspectionDialog("Biên bản thay thu hồi pin"){Owner=this};
-                if(inspection.ShowDialog()!=true)return;
-                note=inspection.Report;
-            }
+            string note = txtNote?.Text?.Trim() ?? string.Empty;
 
             if (MessageBox.Show($"XÁC NHẬN THAY THẾ PIN:\n\n" +
                                 $"• Thu hồi viên pin cũ: {_pin.MaPin}\n" +
@@ -267,6 +245,23 @@ namespace BatterySwapping.App.Views.Dialogs
 
             } catch(Exception ex){BssApi.Error(ex);}
             finally {if(sourceButton!=null)sourceButton.IsEnabled=true;}
+        }
+
+        private async void BtnRecall_Click(object sender, RoutedEventArgs e)
+        {
+            if (MessageBox.Show($"Yêu cầu thu hồi {_pin.MaPin} và để trống ngăn #{_slotNumber}?",
+                "Thu hồi pin", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            btnRecall.IsEnabled = false;
+            try
+            {
+                await BssApi.RecallBattery(_stationId, _slotNumber, _pin.MaPin, txtNote.Text.Trim());
+                MessageBox.Show($"Thiết bị đã xác nhận thu hồi {_pin.MaPin}. Ngăn #{_slotNumber} đang trống.",
+                    "Đã thu hồi pin", MessageBoxButton.OK, MessageBoxImage.Information);
+                DialogResult = true;
+            }
+            catch (Exception ex) { BssApi.Error(ex); }
+            finally { btnRecall.IsEnabled = true; }
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e)

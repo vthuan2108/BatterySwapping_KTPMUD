@@ -124,7 +124,7 @@ namespace BatterySwapping.App.Views.Admin
         string permanentNote = permanentSlots.Count > 0
             ? "\n⛔ KHÓA VĨNH VIỄN / THU HỒI (≥ 7 lần quá nhiệt): " +
               string.Join("; ", permanentSlots.Select(s => $"Ngăn #{s.SoThuTu} ({s.MaPinHienTai ?? "--"}: {s.TotalThermalIncidents} lần)")) +
-              " — Không thể RESET_ALARM, bắt buộc dùng REPLACE_BATTERY."
+              " — Cần thu hồi. Có thể để trống ngăn hoặc thay bằng pin kho."
             : "";
         string chronicNote = chronicSlots.Count > 0
             ? "\n⚠️ Cảnh báo kỹ thuật (tổng ≥ 3 lần quá nhiệt): " +
@@ -181,7 +181,7 @@ namespace BatterySwapping.App.Views.Admin
             string state;
             if (permanentLock)
             {
-                state = "KHÓA VĨNH VIỄN / THU HỒI — bắt buộc REPLACE_BATTERY, không cho RESET_ALARM";
+                state = "KHÓA VĨNH VIỄN / CHỜ THU HỒI";
             }
             else if (seconds > 0)
             {
@@ -197,7 +197,7 @@ namespace BatterySwapping.App.Views.Admin
             }
             else if (requiresAdmin)
             {
-                state = $"đã đủ 5 phút & {stabilityProgress}; chờ Admin lập biên bản xác nhận reset";
+                state = $"đã đủ 5 phút & {stabilityProgress}; chờ Admin xác nhận xử lý";
             }
             else
             {
@@ -210,7 +210,7 @@ namespace BatterySwapping.App.Views.Admin
         });
 
         string adminNotice = hasAdminRequired && !isAdmin
-            ? "\n🔒 Yêu cầu xác nhận của Admin (kèm biên bản hiện trường) để reset ngăn quá nhiệt từ lần 3 trở lên (Kỹ thuật viên không thể tự mở khóa)."
+            ? "\n🔒 Chờ Admin xác nhận xử lý ngăn quá nhiệt."
             : "";
         txtCooldownStatus.Text = emergencyBanner + string.Join("\n", lines) +
             "\nKhông nhận/cấp/rút pin hoặc mở cửa khi còn khóa bảo vệ. Thời gian thực, không tăng tốc theo mô phỏng." +
@@ -248,7 +248,7 @@ namespace BatterySwapping.App.Views.Admin
             try
             {
                 await _stationService.SetMaintenanceLock(targetStation, selectedSlot, false, dialog.InspectionReport);
-                MessageBox.Show($"Đã xác nhận biên bản kiểm tra và mở khóa thành công cho ngăn #{selectedSlot} tại trạm {targetStation}!",
+                MessageBox.Show($"Thiết bị đã xác nhận xử lý cảnh báo tại ngăn #{selectedSlot} của trạm {targetStation}.",
                     "Xác nhận Admin", MessageBoxButton.OK, MessageBoxImage.Information);
                 RefreshData();
             }
@@ -541,9 +541,7 @@ namespace BatterySwapping.App.Views.Admin
             if(MessageBox.Show($"Yêu cầu kiểm tra an toàn và khôi phục trạm {station}?","Khôi phục trạm",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             var button=(Button)sender;button.IsEnabled=false;
             try{
-                var inspection=new Dialogs.SafetyInspectionDialog("Kiểm tra trước khôi phục trạm"){Owner=Window.GetWindow(this)};
-                if(inspection.ShowDialog()!=true)return;
-                await BssApi.Command(station,"RESTORE_STATION",inspectionReport:inspection.Report);
+                await BssApi.Command(station,"RESTORE_STATION");
                 MessageBox.Show("Thiết bị đã xác nhận khôi phục trạm.");RefreshData();
             }catch(Exception ex){BssApi.Error(ex);}finally{button.IsEnabled=true;}
         }

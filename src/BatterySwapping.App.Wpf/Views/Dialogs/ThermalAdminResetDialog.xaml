@@ -19,7 +19,7 @@
         <!-- Tiêu đề -->
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
             <TextBlock Text="XÁC NHẬN ADMIN XỬ LÝ SỰ CỐ QUÁ NHIỆT" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
-            <TextBlock x:Name="lblStationHeader" Text="Trạm: -- • Kiểm tra điều kiện làm mát, biên bản hiện trường và lựa chọn xử lý"
+            <TextBlock x:Name="lblStationHeader" Text="Trạm: -- • Kiểm tra điều kiện làm mát và lựa chọn xử lý"
                        FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
         </StackPanel>
 
@@ -28,7 +28,7 @@
                 Background="#FEF2F2" BorderBrush="#DC2626" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,12">
             <StackPanel>
                 <TextBlock Text="🚨 KHẨN CẤP / ĐÃ NGẮT TRẠM (EMERGENCY CUTOFF)" FontWeight="Bold" FontSize="12" Foreground="#B91C1C"/>
-                <TextBlock Text="Phát hiện trạng thái ngắt khẩn cấp do quá nhiệt nguy hiểm. Cần đảm bảo nhiệt độ ổn định dưới 35°C tối thiểu 10 giây, đủ thời gian cách ly 5 phút và lập biên bản kiểm tra hiện trường."
+                <TextBlock Text="Trạm đã ngắt khẩn cấp. Chờ đủ 5 phút cách ly và nhiệt độ ổn định dưới 35°C liên tục 10 giây trước khi thu hồi pin."
                            FontSize="11.5" Foreground="#991B1B" TextWrapping="Wrap" Margin="0,3,0,0"/>
             </StackPanel>
         </Border>
@@ -74,16 +74,14 @@
         <Border Grid.Row="4" Style="{StaticResource CardBorderStyle}" Padding="14" Margin="0,0,0,14">
             <StackPanel>
                 <Grid Margin="0,0,0,6">
-                    <TextBlock Text="Biên bản gồm Nguyên nhân, Thao tác, Kết quả *"
+                    <TextBlock Text="Ghi chú xử lý (không bắt buộc)"
                                FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <TextBlock x:Name="lblReportCharCount" Text="Cần đủ ba mục" HorizontalAlignment="Right"
+                    <TextBlock x:Name="lblReportCharCount" Text="0 / 1000" HorizontalAlignment="Right"
                                FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </Grid>
                 <TextBox x:Name="txtInspectionReport" Style="{StaticResource ModernTextBoxStyle}"
-                         Height="68" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                         Height="68" MaxLength="1000" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                          TextChanged="TxtInspectionReport_TextChanged"/>
-                <TextBlock Text="Mỗi mục ít nhất 5 ký tự. Nút xác nhận mở biểu mẫu nếu biên bản chưa đầy đủ."
-                           FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
             </StackPanel>
         </Border>
 
@@ -97,7 +95,7 @@
             </Grid.ColumnDefinitions>
 
             <Button x:Name="btnReplaceBattery" Grid.Column="0"
-                    Content="🔄 Chuyển sang Thay pin thu hồi (REPLACE_BATTERY)"
+                    Content="Mở bảo trì / thu hồi pin"
                     Style="{StaticResource DangerButtonStyle}"
                     Click="BtnReplaceBattery_Click"/>
 

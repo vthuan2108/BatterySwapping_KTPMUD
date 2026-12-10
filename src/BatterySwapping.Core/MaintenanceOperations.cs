@@ -2,7 +2,7 @@ using BatterySwapping.Contracts;
 namespace BatterySwapping.Core;
 public sealed partial class BssEngine
 {
-    const string LegacyGenericInspectionNote = "Kiểm tra an toàn và mở khóa bảo trì";
+    static bool RemovesBattery(string action) => action is "REPLACE_BATTERY" or "RECALL_BATTERY";
 
     static string BuildMaintenanceNote(string note, string? inspectionReport)
     {
@@ -26,7 +26,8 @@ public sealed partial class BssEngine
     public MaintenanceOrder CreateMaintenance(MaintenanceOrderRequest r, int actor, bool admin = false) => store.Write(db =>
     {
         string effectiveNote = BuildMaintenanceNote(r.Note, r.InspectionReport);
-        Require(r.RequestId.Length is > 0 and <= 80 && (r.Note?.Length ?? 0) <= 1000 && effectiveNote.Length is > 0 and <= 1000, "Nhập mã yêu cầu và ghi chú bảo trì.");
+        Require(r.RequestId.Length is > 0 and <= 80 && (r.Note?.Length ?? 0) <= 1000 &&
+            (r.InspectionReport?.Length ?? 0) <= 1000, "Mã yêu cầu hoặc ghi chú bảo trì không hợp lệ.");
         var previous = db.Rows("SELECT * FROM dbo.BssMaintenance WHERE RequestId=@id", ("@id", r.RequestId)).SingleOrDefault();
         if (previous != null)
         {
@@ -34,7 +35,7 @@ public sealed partial class BssEngine
             Require(p.ActorId == actor && p.StationId == r.StationId && p.SlotNumber == r.SlotNumber && p.Action == r.Action && p.NewBatteryId == r.NewBatteryId && p.Note == effectiveNote, "Mã yêu cầu bảo trì đã được sử dụng.");
             return p;
         }
-        Require(r.Action is "RESET_ALARM" or "REPLACE_BATTERY", "Thao tác bảo trì không hợp lệ.");
+        Require(r.Action == "RESET_ALARM" || RemovesBattery(r.Action), "Thao tác bảo trì không hợp lệ.");
         Require(Status(db, r.StationId).Online, "Thiết bị mất kết nối.");
         Require(db.Scalar("SELECT TOP 1 Id FROM dbo.BssCommands WHERE StationId=@s AND JSON_VALUE(Payload,'$.command')='RESTORE_STATION' AND Status IN('Pending','Sent','Unconfirmed')", ("@s", r.StationId)) == null, "Lệnh khôi phục trạm chưa kết thúc; cần đối soát trước khi bảo trì.");
         var slot = db.Rows("SELECT n.*,p.LoaiPin FROM dbo.NganTu n LEFT JOIN dbo.Pin p ON p.MaPin=n.MaPinHienTai WHERE MaTram=@s AND SoThuTu=@n", ("@s", r.StationId), ("@n", r.SlotNumber)).SingleOrDefault();
@@ -43,9 +44,12 @@ public sealed partial class BssEngine
         var reserved = db.Scalar("SELECT SessionId FROM dbo.BssReservations WHERE Resource=@r", ("@r", resource)) as string;
         Require(reserved == null || r.Action == "RESET_ALARM" && db.Payload<SwapSession>("BssSessions", reserved)?.State == "NeedsAssistance", "Ngăn đang thuộc phiên đổi pin.");
         Require(db.Scalar("SELECT MaintenanceId FROM dbo.BssMaintenanceLocks WHERE Resource=@r", ("@r", resource)) == null, "Ngăn đang có phiếu bảo trì chưa kết thúc.");
-        if (r.Action == "REPLACE_BATTERY")
+        if (RemovesBattery(r.Action))
         {
             Require(db.Scalar("SELECT TOP 1 MaKH FROM dbo.KhachHang WHERE MaPinDangMuon=@p", ("@p", slot!["MaPinHienTai"])) == null && db.Scalar("SELECT SessionId FROM dbo.BssReservations WHERE Resource=@r", ("@r", "pin:" + slot["MaPinHienTai"])) == null, "Pin cũ đang thuộc khách hoặc phiên; cần đối soát.");
+        }
+        if (r.Action == "REPLACE_BATTERY")
+        {
             Require(r.NewBatteryId != null, "Chọn pin trong kho.");
             BusinessOperations.EnsureWarehouse(db, r.NewBatteryId!);
             Require((string?)db.Scalar("SELECT LoaiPin FROM dbo.Pin WHERE MaPin=@p", ("@p", r.NewBatteryId)) == (string?)slot!["LoaiPin"], "Loại pin thay thế không tương thích.");
@@ -56,6 +60,11 @@ public sealed partial class BssEngine
         var thermal = thermalRow != null ? CooldownRow(thermalRow) : null;
         string currentPin = (string)slot!["MaPinHienTai"]!;
         bool permanentLock = IsBatteryPermanentlyLocked(db, thermal?.BatteryId ?? currentPin);
+        if (r.Action == "RECALL_BATTERY")
+        {
+            Require(r.NewBatteryId == null, "Thu hồi để trống ngăn không nhận mã pin thay thế.");
+            Require(thermal?.BatteryId == currentPin && permanentLock, "Chỉ thu hồi để trống ngăn khi pin đang bị khóa vĩnh viễn.");
+        }
 
         if (r.Action == "RESET_ALARM")
         {
@@ -65,11 +74,8 @@ public sealed partial class BssEngine
                 bool needsAdmin = thermal.RequiresAdmin || thermal.EmergencyCutoff;
                 if (needsAdmin || permanentLock)
                 {
-                    Require(!permanentLock, "Pin đã khóa vĩnh viễn do quá nhiệt lặp lại quá giới hạn; bắt buộc thay thu hồi vào Quarantine bằng REPLACE_BATTERY.");
+                    Require(!permanentLock, "Pin đã khóa vĩnh viễn. Hãy thu hồi để trống ngăn hoặc thay bằng pin kho.");
                     Require(admin, "Lần quá nhiệt thứ 3 hoặc báo động khẩn cần admin xác nhận an toàn.");
-                    string report = !string.IsNullOrWhiteSpace(r.InspectionReport) ? r.InspectionReport.Trim() : (r.Note ?? string.Empty).Trim();
-                    Require(SafetyInspection.IsComplete(report),
-                        "Biên bản cần đủ Nguyên nhân, Thao tác và Kết quả (mỗi mục ít nhất 5 ký tự).");
                 }
                 else
                 {
@@ -81,14 +87,13 @@ public sealed partial class BssEngine
         }
         else if (thermal != null)
         {
-            if(thermal.EmergencyCutoff)Require(SafetyInspection.IsComplete(r.InspectionReport ?? r.Note),"Thay thu hồi sau sự cố khẩn cần biên bản Nguyên nhân, Thao tác và Kết quả.");
             Require(permanentLock, "Ngăn còn cách ly làm mát; xác nhận reset an toàn trước khi thay pin.");
             RequireCooldownElapsed(db, r.StationId, r.SlotNumber);
             Require(thermal.StableUnder35Since != null && CooldownNow >= thermal.StableUnder35Since.Value.AddSeconds(StableUnder35Seconds),
                 $"Pin cần duy trì ổn định dưới 35°C liên tục ít nhất {StableUnder35Seconds} giây trước khi thay thu hồi.");
         }
 
-        var c = Queue(db, r.StationId, r.Action, r.SlotNumber, r.NewBatteryId);
+        var c = Queue(db, r.StationId, r.Action, r.SlotNumber, r.Action == "RECALL_BATTERY" ? currentPin : r.NewBatteryId);
         if (thermal != null) c.ThermalStartedAt = thermal.StartedAt;
         if (r.Action == "RESET_ALARM") c.AdminThermalReset = admin;
         c.PreserveStationLock = (string?)db.Scalar("SELECT TrangThaiHoatDong FROM dbo.TramPin WHERE MaTram=@s", ("@s", r.StationId)) != "HoatDong";
@@ -114,13 +119,15 @@ public sealed partial class BssEngine
         var thermalRow = db.Rows("SELECT * FROM dbo.BssSlotCooldowns WHERE StationId=@s AND SlotNumber=@n AND ClearedAt IS NULL", ("@s", order.StationId), ("@n", order.SlotNumber)).SingleOrDefault();
         var thermal = thermalRow != null ? CooldownRow(thermalRow) : null;
         bool permanentLock = IsBatteryPermanentlyLocked(db, thermal?.BatteryId ?? order.OldBatteryId);
+        if (order.Action == "RECALL_BATTERY")
+            Require(thermal != null && thermal.BatteryId == order.OldBatteryId && permanentLock, "Pin không còn ở trạng thái chờ thu hồi.");
 
         if (order.Action == "RESET_ALARM")
         {
             RequireCooldownElapsed(db, order.StationId, order.SlotNumber);
             if (thermal != null)
             {
-                Require(!permanentLock, "Pin đã khóa vĩnh viễn do quá nhiệt lặp lại quá giới hạn; bắt buộc thay thu hồi vào Quarantine bằng REPLACE_BATTERY.");
+                Require(!permanentLock, "Pin đã khóa vĩnh viễn. Hãy thu hồi để trống ngăn hoặc thay bằng pin kho.");
                 if (thermal.RequiresAdmin || thermal.EmergencyCutoff) Require(admin, "Lần quá nhiệt thứ 3 hoặc báo động khẩn cần admin xác nhận.");
                 Require(thermal.StableUnder35Since != null && CooldownNow >= thermal.StableUnder35Since.Value.AddSeconds(StableUnder35Seconds),
                     $"Pin cần duy trì ổn định dưới 35°C liên tục ít nhất {StableUnder35Seconds} giây trước khi Admin xác nhận reset.");
@@ -134,7 +141,7 @@ public sealed partial class BssEngine
                 $"Pin cần duy trì ổn định dưới 35°C liên tục ít nhất {StableUnder35Seconds} giây trước khi thay thu hồi.");
         }
 
-        var c = Queue(db, order.StationId, order.Action, order.SlotNumber, order.NewBatteryId);
+        var c = Queue(db, order.StationId, order.Action, order.SlotNumber, order.Action == "RECALL_BATTERY" ? order.OldBatteryId : order.NewBatteryId);
         if (thermal != null) c.ThermalStartedAt = thermal.StartedAt;
         if (order.Action == "RESET_ALARM") c.AdminThermalReset = admin;
         c.PreserveStationLock = (string?)db.Scalar("SELECT TrangThaiHoatDong FROM dbo.TramPin WHERE MaTram=@s", ("@s", order.StationId)) != "HoatDong";
@@ -145,7 +152,7 @@ public sealed partial class BssEngine
 
     static void CompleteMaintenance(Db db, DeviceCommand c)
     {
-        if (c.Command is not ("RESET_ALARM" or "REPLACE_BATTERY")) return;
+        if (c.Command != "RESET_ALARM" && !RemovesBattery(c.Command)) return;
         db.Exec("UPDATE dbo.BssMaintenance SET Status='Completed',Result=N'Thiết bị xác nhận cùng telemetry an toàn.' WHERE CommandId=@c; DELETE l FROM dbo.BssMaintenanceLocks l JOIN dbo.BssMaintenance m ON m.Id=l.MaintenanceId WHERE m.CommandId=@c", ("@c", c.CommandId));
     }
 

@@ -46,7 +46,7 @@ public static class BssApi
                 var state = thermalStates.Find(s => string.Equals(s.BatteryId, batteryId, StringComparison.OrdinalIgnoreCase));
                 if (state != null && (state.PermanentLock || state.TotalIncidents >= 7))
                 {
-                    return $"Pin {batteryId} tại ngăn #{slot} đã bị KHÓA VĨNH VIỄN (PermanentLock / Quarantine sau {state.TotalIncidents} lần quá nhiệt). Không thể thực hiện RESET_ALARM — Admin bắt buộc dùng nghiệp vụ REPLACE_BATTERY để thu hồi và thay pin mới.";
+                    return $"Pin {batteryId} tại ngăn #{slot} đã khóa vĩnh viễn. Hãy thu hồi để trống ngăn hoặc thay bằng pin kho.";
                 }
             }
             catch
@@ -81,25 +81,44 @@ public static class BssApi
             MaintenanceKeys.Remove(operation);
             throw;
         }
-        if(order.Status is "Failed" or "Cancelled")
+        await WaitForMaintenance(order, () => MaintenanceKeys.Remove(operation));
+    }
+
+    public static async Task RecallBattery(string station, int slot, string pin, string note)
+    {
+        var previous = (await Client.Get<List<MaintenanceOrder>>("maintenance")).FirstOrDefault(order =>
+            order.StationId == station && order.SlotNumber == slot && order.OldBatteryId == pin &&
+            order.Action == "RECALL_BATTERY" && order.Status is "Pending" or "Failed");
+        if (previous == null)
         {
-            MaintenanceKeys.Remove(operation);
-            throw new InvalidOperationException($"Phiếu {order.Id}: {order.Status}; kiểm tra thiết bị.");
-        }
-        if(order.Status=="Completed")
-        {
-            MaintenanceKeys.Remove(operation);
+            await Maintenance(station, slot, "RECALL_BATTERY", null, note);
             return;
         }
-        var until=DateTime.UtcNow.AddSeconds(12);
-        while(DateTime.UtcNow<until)
+
+        var order = previous.Status == "Failed"
+            ? await Client.Post<MaintenanceOrder>($"maintenance/{previous.Id}/retry", new {})
+            : previous;
+        await WaitForMaintenance(order);
+    }
+
+    static async Task WaitForMaintenance(MaintenanceOrder order, Action? onTerminal = null)
+    {
+        string status = order.Status;
+        var until = DateTime.UtcNow.AddSeconds(12);
+        while (true)
         {
-            var cmd=await Client.Get<DeviceCommand>($"commands/{order.CommandId}");
-            if(cmd.Status=="Completed"){MaintenanceKeys.Remove(operation);return;}
-            if(cmd.Status is "Failed" or "Cancelled"){MaintenanceKeys.Remove(operation);throw new InvalidOperationException($"Phiếu {order.Id}: {cmd.Status}; kiểm tra thiết bị.");}
+            if (status is "Completed" or "Failed" or "Cancelled")
+            {
+                onTerminal?.Invoke();
+                if (status == "Completed") return;
+                throw new InvalidOperationException($"Phiếu {order.Id}: {status}. Kiểm tra simulator.");
+            }
+            if (DateTime.UtcNow >= until) break;
             await Task.Delay(400);
+            var command = await Client.Get<DeviceCommand>($"commands/{order.CommandId}");
+            status = command.Status;
         }
-        throw new InvalidOperationException($"Phiếu {order.Id} / lệnh {order.CommandId} đang chờ xác nhận. Gửi lại cùng thông tin để tra cứu, không tạo lệnh mới.");
+        throw new InvalidOperationException($"Phiếu {order.Id} đang chờ bộ mô phỏng xác nhận. Kiểm tra lại trạng thái trong lịch sử bảo trì.");
     }
     public static void Error(Exception e)=>System.Windows.MessageBox.Show(e.Message,"Không thể hoàn thành thao tác",System.Windows.MessageBoxButton.OK,System.Windows.MessageBoxImage.Warning);
 }
@@ -123,8 +142,7 @@ public class StationService
         var cooldowns=await BssApi.Client.Get<List<SlotCooldown>>($"stations/{station}/cooldowns");
         if(cooldowns.Any(c=>c.SlotNumber==number&&c.ClearedAt==null))
         {
-            string note = string.IsNullOrWhiteSpace(inspectionReport) ? "Kiểm tra an toàn và mở khóa bảo trì" : inspectionReport.Trim();
-            await BssApi.Maintenance(station,number,"RESET_ALARM",null,note,inspectionReport);
+            await BssApi.Maintenance(station,number,"RESET_ALARM",null,inspectionReport?.Trim() ?? string.Empty);
         }
         else
             await BssApi.Command(station,"UNLOCK_MAINTENANCE",number);

@@ -3,7 +3,8 @@ const SimulatorController = (() => {
   const $ = (id) => document.getElementById(id);
 
   let view;
-  let activeStationId = new URLSearchParams(location.search).get("station") || "TRAM-BK01";
+  const pageOptions = new URLSearchParams(location.search);
+  let activeStationId = pageOptions.get("station") || "TRAM-BK01";
   if (!STATION_IDS.includes(activeStationId)) activeStationId = "TRAM-BK01";
 
   const stationData = {
@@ -389,6 +390,50 @@ const SimulatorController = (() => {
       (now - slot.stableUnder35Since) >= BmsModel.stableUnder35Ms
     );
   }
+
+  function emptyRecalledSlot(slot, isLocked) {
+    BmsModel.clear(slot);
+    Object.assign(slot, {
+      batteryId:null, hasBattery:false, soc:0, soh:0, voltage:0, current:0,
+      isLocked, isDoorOpen:false, isEjected:false, isCharging:false,
+      permanentLock:false, emergencyShutdown:false, incidentCount:0, totalIncidents:0,
+    });
+  }
+
+  function installReplacement(st, slot, battery, isLocked) {
+    BmsModel.clear(slot);
+    Object.assign(slot, {
+      batteryId:battery.maPin, hasBattery:true, soc:battery.soC, soh:battery.soH,
+      designCapacityAh:battery.dungLuongThietKe||30, temperature:battery.nhietDo,
+      voltage:battery.dienAp, current:0, isLocked, isDoorOpen:false, isEjected:false,
+      isCharging:false, permanentLock:false, emergencyShutdown:false,
+    });
+    syncSlotThermalFromSnapshot(slot, st.snapshot);
+  }
+
+  function runBatteryMaintenance(st, id) {
+    const command = st.commands[id];
+    if (!command?.pending || !command.waitingReplacement || !st.snapshot || !st.leased ||
+        st.resetting || !MqttSync.connected()) return;
+    const slot = st.slots.find(t => t.id === command.slotNumber);
+    if (!slot || slot.isDoorOpen || slot.temperature >= 35 || !canReplaceLockedSlot(slot)) return;
+
+    const keepLocked = command.preserveStationLock || !!st.cutOffLatched || st.snapshot.operatingState === "TamDung";
+    if (command.recall) {
+      command.success = slot.hasBattery && slot.permanentLock && slot.batteryId === command.batteryId;
+      if (command.success) emptyRecalledSlot(slot, keepLocked);
+    } else {
+      const battery = st.snapshot.batteries.find(p => p.maPin === command.batteryId);
+      command.success = !!battery && battery.nhietDo < 35 && battery.soH >= 80 &&
+        !STATION_IDS.some(station => stationData[station].slots.some(t => t.batteryId === command.batteryId));
+      if (command.success) installReplacement(st, slot, battery, keepLocked);
+    }
+    command.waitingReplacement = false;
+    persist(st.id);
+    ack(st.id, id);
+    visuals(st.id, slot);
+    render();
+  }
   function updateSafety(st) {
     if(st.slots.some(s=>s.isThermalRunaway || s.isSmokeDetected || s.emergencyCutoff))st.cutOffLatched=true;
     if(st.cutOffLatched)for(const slot of st.slots)Object.assign(slot,{isLocked:true,isDoorOpen:false,isEjected:false,current:0,isCharging:false});
@@ -490,8 +535,8 @@ const SimulatorController = (() => {
           return `⛔ KHÓA VĨNH VIỄN (khẩn hoặc tổng ≥7 đợt) — còn ${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")} cách ly, bắt buộc thay thu hồi`;
         }
         if (slot.temperature >= 35) return "⛔ KHÓA VĨNH VIỄN — đang làm mát <35°C để thay thu hồi";
-        if (stableSec < 10) return `⛔ KHÓA VĨNH VIỄN — ổn định <35°C (${stableSec}s/10s), bắt buộc REPLACE_BATTERY`;
-        return "⛔ KHÓA VĨNH VIỄN — bắt buộc thay pin thu hồi (REPLACE_BATTERY)";
+        if (stableSec < 10) return `⛔ CHỜ THU HỒI — ổn định <35°C (${stableSec}s/10s)`;
+        return "⛔ KHÓA VĨNH VIỄN — chờ kỹ thuật viên thu hồi pin";
       }
       if (slot.cooldownUntil && nowMs < slot.cooldownUntil) {
         const rem = Math.ceil((slot.cooldownUntil - nowMs) / 1000);
@@ -525,6 +570,9 @@ const SimulatorController = (() => {
       ["Nhiệt độ", s.temperature.toFixed(1) + " °C"],
       ["Điện áp", s.voltage.toFixed(1) + " V"],
       ["Dòng sạc", s.current.toFixed(1) + " A"],
+      ["Tăng tốc sạc demo", "×" + BmsModel.profile.chargeSpeed.toLocaleString("vi-VN")],
+      ["Giai đoạn sạc", ({CC:"Giữ dòng (CC)",CV:"Giữ điện áp (CV)",Full:"Đã đầy",Blocked:"Tạm dừng",Empty:"Ngăn trống"})[s.chargeStage] || "Đang đồng bộ"],
+      ["Dung lượng hiệu dụng", s.hasBattery && Number.isFinite(s.effectiveCapacityAh) ? s.effectiveCapacityAh.toFixed(1) + " Ah" : "—"],
       ["Cửa hộc", s.isDoorOpen ? "Mở" : "Đóng"],
       ["Khóa bảo trì", s.isLocked ? "Đang khóa" : "Bình thường"],
       ["Làm mát", s.isCooling ? (BmsModel.locked(s) ? "Đang bật (Tự động khóa nhiệt)" : s.thermalPreventiveHold ? "Đang bật (Phòng ngừa <40°C)" : "Đang bật (Thủ công)") : "Tắt"],
@@ -742,30 +790,6 @@ const SimulatorController = (() => {
       }
     }
 
-    const replacement = Object.entries(st.commands).find(([,c]) => c.waitingReplacement);
-    const replaceAction = $("replacement-action");
-    replaceAction.hidden = !replacement;
-    replaceAction.disabled = st.resetting || !st.leased || !backend || !MqttSync.connected();
-    if(replacement) {
-      const [id,c] = replacement;
-      replaceAction.textContent = `[MÔ PHỎNG] Tháo pin cũ, lắp ${c.batteryId} vào ngăn #${c.slotNumber}, đóng cửa`;
-      replaceAction.onclick = () => {
-        if(st.resetting || !st.leased || !backend || !MqttSync.connected() || !c.waitingReplacement) return;
-        const slot = st.slots.find(x=>x.id===c.slotNumber);
-        const battery = st.snapshot?.batteries.find(p=>p.maPin===c.batteryId);
-        if(!slot || !canReplaceLockedSlot(slot) || !battery || slot.temperature>=35 || battery.nhietDo>=35 || battery.soH<80 ||
-          STATION_IDS.some(id=>stationData[id].slots.some(t=>t.batteryId===c.batteryId))) return;
-        BmsModel.clear(slot);
-        slot.permanentLock = false;
-        slot.emergencyShutdown = false;
-        Object.assign(slot,{batteryId:battery.maPin,hasBattery:true,soc:battery.soC,soh:battery.soH,
-          designCapacityAh:battery.dungLuongThietKe||30,temperature:battery.nhietDo,voltage:battery.dienAp,current:0,isOverheated:false,isLocked:false,
-          isDoorOpen:false,isEjected:false,isCharging:false});
-        syncSlotThermalFromSnapshot(slot, st.snapshot);
-        c.waitingReplacement=false; persist(st.id); ack(st.id,id); visuals(st.id,slot); render();
-      };
-    }
-
     const overheatBtn = $("overheat");
     if (overheatBtn) {
       const overheatLocked = BmsModel.locked(s);
@@ -932,6 +956,21 @@ const SimulatorController = (() => {
     const st = stationData[targetStation];
     if (!st || !st.leased || st.resetting) return;
 
+    if (c.command === "REPLACE_BATTERY" || c.command === "RECALL_BATTERY") {
+      const existing = st.commands[c.commandId];
+      if (!existing) {
+        st.commands[c.commandId] = {
+          recall: c.command === "RECALL_BATTERY",
+          preserveStationLock: !!c.preserveStationLock,
+          slotNumber: c.slotNumber, batteryId: c.batteryId, waitingReplacement: true, pending: true,
+        };
+        persist(targetStation);
+      }
+      if (st.commands[c.commandId].waitingReplacement) runBatteryMaintenance(st, c.commandId);
+      else if (st.commands[c.commandId].pending) ack(targetStation, c.commandId);
+      return;
+    }
+
     if (st.commands[c.commandId]) {
       if(st.commands[c.commandId].waitingForCooling){const slot=st.slots.find(x=>x.id===c.slotNumber);if(slot)slot.isCooling=true;}
       ack(targetStation, c.commandId);
@@ -942,7 +981,8 @@ const SimulatorController = (() => {
     let waitingForCooling = false;
     const s = st.slots.find((t) => t.id === c.slotNumber);
 
-    if(["UNLOCK_SLOT","EJECT_BATTERY","RETURN_OLD_BATTERY","REPLACE_BATTERY","RESTORE_STATION","UNLOCK_MAINTENANCE"].includes(c.command) && (c.command==="RESTORE_STATION"?st.slots.some(t=>BmsModel.locked(t)):c.command==="REPLACE_BATTERY"?!canReplaceLockedSlot(s):BmsModel.locked(s))){
+    if (c.command === "RESTORE_STATION" ? st.slots.some(t=>BmsModel.locked(t)) :
+        ["UNLOCK_SLOT","EJECT_BATTERY","RETURN_OLD_BATTERY","UNLOCK_MAINTENANCE"].includes(c.command) && BmsModel.locked(s)) {
       st.commands[c.commandId]={success:false,pending:true,slotNumber:c.slotNumber,batteryId:c.batteryId,sessionId:c.sessionId};persist(targetStation);ack(targetStation,c.commandId);return;
     }
     switch (c.command) {
@@ -1031,12 +1071,6 @@ const SimulatorController = (() => {
         success = !!s && s.hasBattery && s.batteryId === c.batteryId && s.temperature <= 45;
         if (success) Object.assign(s,{isLocked:false,isDoorOpen:true,isCharging:false,current:0,isEjected:false});
         break;
-      case "REPLACE_BATTERY": {
-        const battery = st.snapshot?.batteries.find(p => p.maPin === c.batteryId);
-        success = !!s && !!battery && s.temperature < 35 && battery.nhietDo < 35 && battery.soH >= 80 &&
-          !STATION_IDS.some(id => stationData[id].slots.some(t => t.batteryId === c.batteryId));
-        break;
-      }
       case "QUERY_STATUS":
         if (st.commands[c.batteryId]) ack(targetStation, c.batteryId);
         break;
@@ -1049,7 +1083,6 @@ const SimulatorController = (() => {
       waitingForCooling,
       automatic: c.command === "AUTO_RESET_ALARM",
       preserveStationLock: !!c.preserveStationLock,
-      waitingReplacement: success && c.command === "REPLACE_BATTERY",
       sessionId: c.sessionId,
       slotNumber: c.slotNumber,
       batteryId: c.batteryId,
@@ -1126,6 +1159,19 @@ const SimulatorController = (() => {
         isEjected: false,
       }));
 
+      for (const c of next.commands) {
+        const local = st.commands[c.commandId];
+        if (!["Sent","Unconfirmed"].includes(c.status) || !local?.success || !local.pending || local.waitingReplacement) continue;
+        const slot = st.slots.find(t => t.id === c.slotNumber);
+        if (!slot) continue;
+        const keepLocked = !!c.preserveStationLock || next.operatingState === "TamDung";
+        if (c.command === "RECALL_BATTERY" && slot.batteryId === c.batteryId) emptyRecalledSlot(slot, keepLocked);
+        if (c.command === "REPLACE_BATTERY" && slot.batteryId !== c.batteryId) {
+          const battery = next.batteries.find(p => p.maPin === c.batteryId);
+          if (battery) installReplacement(st, slot, battery, keepLocked);
+        }
+      }
+
       for (const e of st.pending) {
         const t = st.slots.find((x) => x.id === e.slotNumber);
         if (!t) continue;
@@ -1178,6 +1224,12 @@ const SimulatorController = (() => {
         st.commands[c.commandId].waitingForCooling = false;
         st.commands[c.commandId].waitingReplacement = false;
       }
+    }
+
+    // Resume maintenance after reload or if MQTT delivery preceded a usable snapshot.
+    for (const c of next.commands) {
+      if (["RECALL_BATTERY","REPLACE_BATTERY"].includes(c.command) && ["Sent","Unconfirmed"].includes(c.status) &&
+          (!st.commands[c.commandId] || st.commands[c.commandId].waitingReplacement)) handleCommand(c);
     }
 
     for(const command of Object.values(st.commands)){
@@ -1773,6 +1825,8 @@ const SimulatorController = (() => {
   }
 
   async function init() {
+    const demoTools = $("device-demo-tools");
+    if (demoTools) demoTools.hidden = pageOptions.get("demo") !== "1";
     setupScene();
     setupKioskAuth();
 
