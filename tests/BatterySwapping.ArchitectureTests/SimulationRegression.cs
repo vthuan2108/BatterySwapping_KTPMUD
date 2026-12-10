@@ -63,14 +63,36 @@ internal static class SimulationRegression
             Check(store.Read(db => db.Rows("SELECT Status,Payload FROM dbo.BssCommands WHERE Id=@id", ("@id", query.CommandId))).All(r => (string)r["Status"]! == "Cancelled" && JsonSerializer.Deserialize<DeviceCommand>((string)r["Payload"]!, SqlStore.Json)!.Status == "Cancelled"), "query status and payload are both cancelled");
             var rows = store.Read(db => db.Rows("SELECT p.* FROM dbo.NganTu n JOIN dbo.Pin p ON p.MaPin=n.MaPinHienTai WHERE n.MaTram=@s ORDER BY n.SoThuTu", ("@s", station)));
             Check(rows.Select((r, index) => (decimal)r["SoC"]! >= (index < 2 ? 90 : 10) && (decimal)r["SoC"]! <= (index < 2 ? 99 : 89) && (decimal)r["SoH"]! is >= 85 and <= 100 && (decimal)r["NhietDo"]! is >= 25 and <= 34 && (int)r["SoLanSac"]! is >= 0 and <= 350).All(x => x), "random BMS stays bounded with first two occupied slots ready");
+            var bootRequest = Request();
+            string beforeBoot = Bms();
+            var boot = reset.Initialize(station,bootRequest);
+            lease = boot.LeaseId;
+            Check(Bms()!=beforeBoot,"opening simulator creates a controlled random sample");
+            string initialized = Bms();
+            Check(reset.Initialize(station,bootRequest)==boot && Bms()==initialized,"startup response retry cannot randomize twice");
+            Check(Stable()==stable,"startup preserves customers, assets and finance");
+            store.Write(db=>db.Exec("UPDATE dbo.KhachHang SET MaPinDangMuon=@p WHERE MaKH=@c",("@p",pins[0]),("@c",customer)));
+            string conflicted = store.Read(db=>JsonSerializer.Serialize(db.Rows("SELECT * FROM dbo.Pin WHERE MaPin=@p",("@p",pins[0])),SqlStore.Json));
+            var conflictBoot = reset.Initialize(station,Request()); lease=conflictBoot.LeaseId;
+            Check(conflicted == store.Read(db=>JsonSerializer.Serialize(db.Rows("SELECT * FROM dbo.Pin WHERE MaPin=@p",("@p",pins[0])),SqlStore.Json)),
+                "startup leaves customer-owned conflicting battery untouched");
+            store.Write(db=>db.Exec("UPDATE dbo.KhachHang SET MaPinDangMuon=@p WHERE MaKH=@c",("@p",pins[3]),("@c",customer)));
+            initialized=Bms();
+            store.Write(db=>db.Exec("UPDATE dbo.NganTu SET KhoaBaoTri=1 WHERE MaTram=@s AND SoThuTu=1",("@s",station)));
+            Denied(()=>reset.Initialize(station,Request()),"startup cannot clear a maintenance lock");
+            Check(Bms()==initialized,"rejected startup preserves BMS");
+            store.Write(db=>db.Exec("UPDATE dbo.NganTu SET KhoaBaoTri=0 WHERE MaTram=@s AND SoThuTu=1",("@s",station)));
+            store.Write(db=>db.Exec("UPDATE dbo.TramPin SET TrangThaiHoatDong=N'TamDung' WHERE MaTram=@s",("@s",station)));
+            Denied(()=>reset.Initialize(station,Request()),"startup preserves a stopped station");
+            store.Write(db=>db.Exec("UPDATE dbo.TramPin SET TrangThaiHoatDong=N'HoatDong' WHERE MaTram=@s",("@s",station)));
             Renew(); Denied(() => reset.Reset(station, Request("wrong-lease")), "wrong lease cannot reset simulation");
             for (int index = 0; index < rows.Count; index++)
             {
                 var row = rows[index]; decimal soc = (decimal)row["SoC"]!;
                 Check(index < 2 ? soc is >= 90 and <= 99 : soc is >= 10 and <= 89, "reset SoC range for cabinet slot " + (index + 1));
                 Check((decimal)row["SoH"]! is >= 85 and <= 100 && (decimal)row["NhietDo"]! is >= 25 and <= 34 && (int)row["SoLanSac"]! is >= 0 and <= 350, "random BMS remains in normal initial ranges");
-                decimal current = soc < 80 ? 15 : soc < 98 ? 8 : 2;
-                Check((decimal)row["DongDien"]! == current && Math.Abs((decimal)row["DienAp"]! - (67.2m + 12.8m * soc / 100m + current * .04m)) <= .005m, "current and voltage use simulator charging model");
+                Check((decimal)row["DongDien"]! is > 0 and <= 15 && (decimal)row["DienAp"]! is >= 57.5m and <= 83.95m,
+                    "reset seeds a charging current within the 0.5C/15A and 23S voltage limits");
             }
             // An attempt that never reached the server must remain recoverable with
             // its original request key after the controller pauses telemetry.

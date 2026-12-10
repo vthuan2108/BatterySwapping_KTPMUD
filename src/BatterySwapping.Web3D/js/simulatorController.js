@@ -37,7 +37,7 @@ const SimulatorController = (() => {
       leased: false,
     },
   };
-  for(const id of STATION_IDS)stationData[id].resetting=!!localStorage.getItem("bss-reset:"+id);
+  for(const id of STATION_IDS)stationData[id].resetting=!!(localStorage.getItem("bss-reset:"+id)||localStorage.getItem("bss-startup:"+id));
 
   let backend = false;
   let token = sessionStorage.getItem("bss-token");
@@ -293,6 +293,36 @@ const SimulatorController = (() => {
       localStorage.setItem("bss-events:" + id, JSON.stringify(stationData[id].pending));
       localStorage.setItem("bss-cooldowns:" + id, JSON.stringify(stationData[id].slots.filter(s=>s.cooldownUntil || s.permanentLock || s.emergencyCutoff || s.isThermalRunaway || s.isSmokeDetected).map(s=>({slotNumber:s.id,batteryId:s.batteryId,startedAt:s.cooldownStartedAt,lastHotAt:s.lastHotAt,unlockAfter:s.cooldownUntil,stableUnder35Since:s.stableUnder35Since,incidentCount:s.incidentCount,requiresAdmin:s.requiresAdmin,emergencyCutoff:!!s.emergencyCutoff,permanentLock:!!s.permanentLock,isThermalRunaway:!!s.isThermalRunaway,isSmokeDetected:!!s.isSmokeDetected}))));
     }
+  }
+
+  async function initializeSimulation(stationId) {
+    const st = stationData[stationId];
+    if (!st.leased || st.startupInFlight || localStorage.getItem("bss-reset:"+stationId)) return;
+    const key = "bss-startup:"+stationId;
+    let request = JSON.parse(localStorage.getItem(key)||"null");
+    request ||= {requestId:crypto.randomUUID(),clientId:MqttSync.clientId(),leaseId:MqttSync.leaseId(stationId)};
+    localStorage.setItem(key,JSON.stringify(request));
+    st.resetting = true;
+    st.startupInFlight = true;
+    try {
+      const result = await MqttSync.json(`device/${stationId}/simulation/start`,{
+        method:"POST",body:JSON.stringify(request),
+      });
+      MqttSync.applyLease(stationId,result.leaseId);
+      st.commands = {}; st.pending = []; st.slots = []; st.snapshot = null;
+      localStorage.setItem("bss-cooldowns:"+stationId,"[]");
+      localStorage.removeItem(key);
+      st.resetting = false;
+      persist(stationId);
+      await snapshotRefresh(stationId);
+    } catch (error) {
+      if (error.status && error.status < 500) {
+        localStorage.removeItem(key);
+        st.resetting = false;
+        await snapshotRefresh(stationId);
+      }
+      notice(error.message);
+    } finally { st.startupInFlight = false; }
   }
 
   function syncSlotThermalFromSnapshot(slot, snapshot) {
@@ -2091,6 +2121,7 @@ const SimulatorController = (() => {
 
     await refresh();
     await acquire();
+    for (const id of STATION_IDS) await initializeSimulation(id);
 
     // Use an unthrottled Web Worker timer so tick() and refresh() continue running
     // reliably every second even when the browser tab is in the background.
@@ -2101,6 +2132,8 @@ const SimulatorController = (() => {
       previousTick = now;
       tick(elapsed);
       refresh();
+      for (const id of STATION_IDS)
+        if (localStorage.getItem("bss-startup:"+id)) initializeSimulation(id);
     }
 
     let timerWorker = null;

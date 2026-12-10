@@ -14,7 +14,7 @@ const context={Date:TestDate,URLSearchParams,location:{search:''},localStorage:{
 vm.createContext(context);
 let source=fs.readFileSync('src/BatterySwapping.Web3D/js/simulatorController.js','utf8');
 source=source.replace('let backend = false;','let backend = true;');
-source=source.replace('return { init };','return {init, test:{handleCommand,returnOld,stationData,updateSafety,syncCooldowns,insertOld,takeNew,tick,resetSimulation,snapshotRefresh,render,visuals}};');
+source=source.replace('return { init };','return {init, test:{handleCommand,returnOld,stationData,updateSafety,syncCooldowns,insertOld,takeNew,tick,resetSimulation,initializeSimulation,snapshotRefresh,render,visuals}};');
 vm.runInContext(source+'\nglobalThis.controller=SimulatorController;',context);
 const {handleCommand,returnOld,stationData,updateSafety,syncCooldowns,insertOld,takeNew,tick,resetSimulation,snapshotRefresh,render,visuals}=context.controller.test;
 const st=stationData['TRAM-BK01'];st.leased=true;
@@ -278,6 +278,26 @@ vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/mqttSync.js','utf8
   assert.equal(st.slots[0].isLocked,true);
   assert(sent.some(x=>x[3]?.commandId==='pending-before-reload' && x[3].success));
   const snapshot={status:{online:true},operatingState:'HoatDong',sessions:[],commands:[],cooldowns:[],batteries:[{maPin:'RANDOM',dungLuongThietKe:45}],slots:[{soThuTu:1,maPinHienTai:'RANDOM',soC:47,soH:92,nhietDo:29,dienAp:73.816,dongDien:15,cuaDangMo:false,khoaBaoTri:false}]};
+  let startupCalls=0, startupId;
+  context.MqttSync.json=async(path,options)=>{
+    if(path.endsWith('/simulation/start')){
+      const request=JSON.parse(options.body);
+      startupId ||= request.requestId;
+      assert.equal(request.requestId,startupId,'lost startup response retries the same request');
+      assert.equal(st.resetting,true,'startup stops old telemetry');
+      if(++startupCalls===1)throw Error('response lost');
+      return {leaseId:'startup-lease'};
+    }
+    return snapshot;
+  };
+  await context.controller.test.initializeSimulation(st.id);
+  assert(st.resetting);
+  assert(storage.has('bss-startup:'+st.id));
+  await context.controller.test.initializeSimulation(st.id);
+  assert.equal(appliedLease,'startup-lease');
+  assert.equal(st.slots[0].soc,47);
+  assert.equal(st.resetting,false);
+  assert.equal(storage.has('bss-startup:'+st.id),false);
   let requestId=null;
   context.MqttSync.json=async(path,options)=>{
     if(path.endsWith('/simulation/reset')){

@@ -44,7 +44,7 @@ const MqttSync = (() => {
     // Acquire device leases for all stations
     for (const st of stationList) {
       try {
-        const pendingReset=JSON.parse(localStorage.getItem("bss-reset:"+st)||"null");
+        const pendingReset=JSON.parse(localStorage.getItem("bss-reset:"+st)||localStorage.getItem("bss-startup:"+st)||"null");
         if(pendingReset){leases[st]={leaseId:pendingReset.leaseId};continue;}
         const l = await json("device/lease", {
           method: "POST",

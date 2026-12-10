@@ -50,6 +50,8 @@ app.MapPost("/api/v1/auth/kiosk-scan",(KioskScanRequest r,BssEngine e,AuthSessio
 // Simulator bootstrap is loopback-only; these credentials grant device topics, never admin APIs.
 app.MapGet("/api/v1/device/config",(IConfiguration c)=>new{brokerUrl=c["Broker:WebSocketUrl"]??"ws://127.0.0.1:19001/mqtt",port=c.GetValue<int?>("Broker:Port")??18883,username="simulator",password=c["Broker:SimulatorPassword"]});
 app.MapPost("/api/v1/device/lease",(DeviceLease r,BssEngine e)=>e.Lease(r));
+app.MapPost("/api/v1/device/{station}/simulation/start",(string station,ResetSimulationRequest request,SqlStore db)=>
+    new SimulationOperations(db).Initialize(station,request));
 app.MapGet("/api/v1/device/{station}/snapshot",(string station,BssEngine e)=>new{stationId=station,status=e.Status(station),slots=new StationService().GetCabinetSlots(station),cooldowns=e.Cooldowns(station),thermalStates=e.ThermalStates(),operatingState=new StationService().GetAllStations().Find(s=>s.MaTram==station)?.TrangThaiHoatDong,batteries=new BatteryService().GetAllBatteries(),sessions=e.Sessions().Where(s=>s.StationId==station&&s.State is not("Completed" or "Cancelled" or "Expired")),commands=e.Commands(station).Where(c=>c.Status is "Sent" or "Unconfirmed" or "Completed" or "Failed").Take(100)});
 
 var api=app.MapGroup("/api/v1");
