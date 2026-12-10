@@ -1,7 +1,29 @@
-/* Educational 72 V model; design capacity comes from the registered battery. */
+/* Educational 23S LFP model. See docs/BMS-MODEL.md for parameters and limits. */
 const BmsModel = (() => {
   const minimumLockMs = 5 * 60 * 1000;
   const stableUnder35Ms = 10 * 1000;
+
+  const profile = Object.freeze({
+    seriesCells:23, cellChargeVoltage:3.65, maxCurrent:15, maxChargeRate:0.5,
+    terminationRate:0.05, efficiency:0.98, resistanceOhm:0.08, chargeSpeed:1.5,
+    ambientC:28, heatCapacityJPerK:9000, passiveCoolingWPerK:2.5,
+    activeCoolingWPerK:250, minimumChargeC:0, maximumStepSeconds:1,
+  });
+  // Illustrative charge-equivalent OCV curve, not a measured cell characterization.
+  const cellCurve = [
+    [0,2.5], [5,3.1], [10,3.2], [20,3.25], [50,3.3],
+    [80,3.35], [90,3.4], [95,3.45], [98,3.52], [99,3.58], [100,3.65],
+  ];
+
+  function openCircuitVoltage(soc) {
+    const bounded = Math.min(100, Math.max(0, soc));
+    for (let i=1; i<cellCurve.length; i++) {
+      const [lowSoc,lowV] = cellCurve[i-1], [highSoc,highV] = cellCurve[i];
+      if (bounded <= highSoc)
+        return profile.seriesCells * (lowV + (highV-lowV)*(bounded-lowSoc)/(highSoc-lowSoc));
+    }
+    return profile.seriesCells * cellCurve.at(-1)[1];
+  }
 
   function protect(slot, now = Date.now()) {
     if (!slot) return;
@@ -115,66 +137,77 @@ const BmsModel = (() => {
     slot.emergencyCutoff = false;
   }
 
+  function updateCharging(slot) {
+    const design = Number.isFinite(slot.designCapacityAh) && slot.designCapacityAh > 0
+      ? slot.designCapacityAh : 30;
+    const health = Number.isFinite(slot.soh) ? Math.max(0, Math.min(100,slot.soh))/100 : 0;
+    slot.effectiveCapacityAh = design * health;
+    const resistance = profile.resistanceOhm / Math.max(0.5,health);
+    const limitVoltage = profile.seriesCells * profile.cellChargeVoltage;
+    const restVoltage = openCircuitVoltage(slot.soc);
+    const maxCurrent = Math.min(profile.maxCurrent,profile.maxChargeRate*design);
+    const cvCurrent = Math.max(0,(limitVoltage-restVoltage)/resistance);
+    if (slot.soc < 99) slot.chargeComplete = false;
+    const blocked = slot.isLocked || slot.isOverheated || slot.thermalPreventiveHold ||
+      slot.temperature >= 45 || slot.temperature < profile.minimumChargeC ||
+      slot.isThermalRunaway || slot.isSmokeDetected || slot.isDoorOpen ||
+      slot.effectiveCapacityAh <= 0;
+    if (blocked) {
+      slot.current = 0;
+      slot.chargeStage = "Blocked";
+    } else if (slot.chargeComplete || slot.soc >= 100 ||
+        (cvCurrent < maxCurrent && cvCurrent <= profile.terminationRate*design)) {
+      // Coulomb counter calibration when CV taper reaches the configured cutoff.
+      slot.soc = 100;
+      slot.chargeComplete = true;
+      slot.current = 0;
+      slot.chargeStage = "Full";
+    } else {
+      slot.current = Math.min(maxCurrent,cvCurrent);
+      slot.chargeStage = cvCurrent < maxCurrent ? "CV" : "CC";
+    }
+    slot.isCharging = slot.current > 0;
+    slot.voltage = Math.min(limitVoltage,openCircuitVoltage(slot.soc)+slot.current*resistance);
+    return resistance;
+  }
+
   function step(slot, seconds, scale = 1) {
     const now = Date.now();
-    protect(slot, now);
+    protect(slot,now);
     if (!slot.hasBattery) {
       slot.current = 0;
       slot.voltage = 0;
       slot.isCharging = false;
-      if (!locked(slot, now) && !slot.thermalPreventiveHold) {
-        slot.isCooling = !!slot.manualCooling;
-      }
+      slot.chargeStage = "Empty";
+      slot.effectiveCapacityAh = 0;
+      slot.chargeComplete = false;
+      if (!locked(slot,now) && !slot.thermalPreventiveHold) slot.isCooling = !!slot.manualCooling;
       return;
     }
-    if (slot.temperature >= 55 || slot.isThermalRunaway || slot.isSmokeDetected) {
-      slot.isOverheated = true;
-      slot.isLocked = true;
-      slot.isEjected = false;
-      slot.isDoorOpen = false;
-    }
-    // Integrate at current-stage boundaries: background delays never discard charge time.
-    let remaining = Number.isFinite(seconds) && Number.isFinite(scale) ? Math.max(0, seconds) * Math.max(0, scale) : 0;
-    const capacity = (slot.designCapacityAh > 0 ? slot.designCapacityAh : 30) * Math.max(0.5, slot.soh / 100);
-    do {
-      const chargeBlocked =
-        slot.isLocked ||
-        slot.isOverheated ||
-        slot.thermalPreventiveHold ||
-        slot.temperature >= 45 ||
-        slot.isThermalRunaway ||
-        slot.isSmokeDetected ||
-        slot.soc >= 100 ||
-        slot.isDoorOpen;
-      slot.current = chargeBlocked ? 0 : slot.soc < 80 ? 15 : slot.soc < 98 ? 8 : 2;
-      const boundary = slot.soc < 80 ? 80 : slot.soc < 98 ? 98 : 100;
-      const toBoundary = slot.current > 0 ? (boundary - slot.soc) * capacity * 36 / slot.current : Infinity;
-      const dt = Math.min(remaining, toBoundary);
-      slot.soc = Math.min(100, Math.max(0, slot.soc + slot.current * dt / 3600 / capacity * 100));
+    slot.soc = Number.isFinite(slot.soc) ? Math.min(100,Math.max(0,slot.soc)) : 0;
+    let remaining = Number.isFinite(seconds) && Number.isFinite(scale)
+      ? Math.max(0,seconds)*Math.max(0,scale) : 0;
+    if (!Number.isFinite(remaining)) remaining = 0;
+    while (remaining > 0) {
+      const dt = Math.min(profile.maximumStepSeconds,remaining);
+      const resistance = updateCharging(slot);
+      if (slot.effectiveCapacityAh > 0)
+        slot.soc = Math.min(100,slot.soc +
+          profile.chargeSpeed*profile.efficiency*slot.current*dt/3600/slot.effectiveCapacityAh*100);
       if (slot.isThermalRunaway || slot.isSmokeDetected) {
-        slot.temperature = Math.min(130, slot.temperature + 0.8 * dt);
+        slot.temperature = Math.min(130,slot.temperature+0.8*dt);
       } else {
-        const heat = slot.current * slot.current * 0.08;
-        const cooling = slot.isCooling ? 250 : 2.5;
-        const equilibrium = 28 + heat / cooling;
-        slot.temperature = equilibrium + (slot.temperature - equilibrium) * Math.exp(-cooling * dt / 9000);
+        const heat = slot.current*slot.current*resistance;
+        const cooling = slot.isCooling ? profile.activeCoolingWPerK : profile.passiveCoolingWPerK;
+        const equilibrium = profile.ambientC+heat/cooling;
+        slot.temperature = equilibrium+(slot.temperature-equilibrium)*
+          Math.exp(-cooling*dt/profile.heatCapacityJPerK);
       }
-      remaining = Math.max(0, remaining - dt);
-      if (dt === toBoundary) slot.soc = boundary;
-      protect(slot, now);
-    } while (remaining > 0);
-    const chargeBlockedAfter =
-      slot.isLocked ||
-      slot.isOverheated ||
-      slot.thermalPreventiveHold ||
-      slot.temperature >= 45 ||
-      slot.isThermalRunaway ||
-      slot.isSmokeDetected ||
-      slot.soc >= 100 ||
-      slot.isDoorOpen;
-    slot.current = chargeBlockedAfter ? 0 : slot.soc < 80 ? 15 : slot.soc < 98 ? 8 : 2;
-    slot.isCharging = slot.current > 0;
-    slot.voltage = 67.2 + 12.8 * (slot.soc / 100) + slot.current * 0.04;
+      remaining = Math.max(0,remaining-dt);
+      // Simulated time never advances the real safety deadline or stability clock.
+      protect(slot,now);
+    }
+    updateCharging(slot);
   }
 
   function suppressEmergency(slot) {
@@ -187,6 +220,6 @@ const BmsModel = (() => {
     slot.isCooling = true;
     return true;
   }
-  return { step, protect, locked, hardFault, ready, clear, suppressEmergency, minimumLockMs, stableUnder35Ms };
+  return { step, protect, locked, hardFault, ready, clear, suppressEmergency, minimumLockMs, stableUnder35Ms, profile };
 })();
 if (typeof module !== "undefined") module.exports = BmsModel;

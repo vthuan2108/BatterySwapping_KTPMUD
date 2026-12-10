@@ -66,6 +66,8 @@ try {
  if($LASTEXITCODE -ne 0){throw 'Business/cooldown regression failed.'}
  dotnet run --project tests/BatterySwapping.UiTests -c CooldownCheck --no-build
  if($LASTEXITCODE -ne 0){throw 'WPF regression failed.'}
+ node tests/BatterySwapping.Web3D.Tests/charging.test.js
+ if($LASTEXITCODE -ne 0){throw 'CC/CV regression failed.'}
  node tests/BatterySwapping.Web3D.Tests/bms.test.js
  if($LASTEXITCODE -ne 0){throw 'BMS regression failed.'}
  node tests/BatterySwapping.Web3D.Tests/controller.test.js

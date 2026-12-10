@@ -41,6 +41,8 @@ GO
  & (Join-Path $PSScriptRoot 'Stop-Local.ps1')
  dotnet run --project (Join-Path $projectRoot 'tests/BatterySwapping.ArchitectureTests') --no-build -c Release -- --business --cooldown --simulation --simulation
  if($LASTEXITCODE -ne 0){throw 'Kiem thu mat khau that bai.'}
+ node (Join-Path $projectRoot 'tests/BatterySwapping.Web3D.Tests/charging.test.js')
+ if($LASTEXITCODE -ne 0){throw 'Kiem thu CC/CV that bai.'}
  node (Join-Path $projectRoot 'tests/BatterySwapping.Web3D.Tests/bms.test.js')
  if($LASTEXITCODE -ne 0){throw 'Kiem thu BMS that bai.'}
  node (Join-Path $projectRoot 'tests/BatterySwapping.Web3D.Tests/controller.test.js')

@@ -1,6 +1,16 @@
 using BatterySwapping.Core;
 using BatterySwapping.Contracts;
 
+var initialCc = SimulationCharging.Initial(50,100,30,false);
+Check(initialCc.Current == 15 && initialCc.Voltage == 77.1m,"reset CC snapshot matches 23S LFP profile");
+var initialCv = SimulationCharging.Initial(99.4m,100,30,false);
+Check(Math.Abs(initialCv.Current - 12.075m) < .000001m && initialCv.Voltage == 83.95m,
+    "reset CV snapshot limits voltage and tapers current");
+Check(SimulationCharging.Initial(50,100,10,false).Current == 5,
+    "small battery respects half-C charging limit");
+Check(SimulationCharging.Initial(50,100,30,true).Current == 0,
+    "isolated reset never starts charging");
+
 var hash = Passwords.Hash("123456");
 Check(hash != Passwords.Hash("123456"), "salt is random");
 Check(Passwords.Verify("123456", hash), "PBKDF2 roundtrip");

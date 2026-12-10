@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const Bms = require('../../src/BatterySwapping.Web3D/js/bmsModel.js');
 let s={hasBattery:true,soc:50,soh:96,temperature:28,voltage:72,current:15,isCharging:true,isLocked:false,isOverheated:false};
-Bms.step(s,60,1);assert(Math.abs(s.soc-(50+0.8333333/0.96))<0.01,'charge follows amp-hours');
+Bms.step(s,60,1);assert(Math.abs(s.soc-(50+1.5*0.98*0.8333333/0.96))<0.01,'charge follows amp-hours with demo acceleration');
 s.temperature=65;Bms.step(s,1,60);assert.equal(s.current,0);assert.equal(s.isLocked,true);
 s={hasBattery:true,soc:99.99,soh:96,temperature:28,isCharging:true,isLocked:false,isOverheated:false};
 Bms.step(s,60,60);assert.equal(s.soc,100);assert.equal(s.current,0);
@@ -10,7 +10,7 @@ let b={...a};Bms.step(a,1,60);Bms.step(b,60,1);assert(Math.abs(a.soc-b.soc)<0.00
 console.log('PASS BMS charge, cutoff, full charge, time scale, stable SoH');
 const pack=()=>({hasBattery:true,soc:20,soh:100,designCapacityAh:60,temperature:28,isLocked:false});
 let hour=pack();Bms.step(hour,3600);
-assert(Math.abs(hour.soc-45)<1e-9,'one hour at 15 A adds 15 Ah to a 60 Ah pack');
+assert(Math.abs(hour.soc-56.75)<1e-9,'one hour advances charge by 1.5 times the base model');
 let delayed=pack();for(const seconds of [0.4,2.6,117,480,3000])Bms.step(delayed,seconds);
 assert(Math.abs(delayed.soc-hour.soc)<1e-9,'variable elapsed ticks preserve all elapsed charge');
 let stages={...pack(),designCapacityAh:30};let slices={...stages};
@@ -94,7 +94,7 @@ console.log('PASS Plan 2 BMS preventive hysteresis, sliding extension, 10s stabi
 // Source suppression must never act as a safety reset or instantly cool the battery.
 {
  const emergency={hasBattery:true,temperature:90,isThermalRunaway:true,isSmokeDetected:true,
-   isOverheated:true,isLocked:true,emergencyCutoff:true,cooldownUntil:Date.now()+300000};
+   isOverheated:true,isLocked:true,emergencyCutoff:true,cooldownUntil:Date.now()+600000};
  const deadline=emergency.cooldownUntil;
  assert.equal(Bms.suppressEmergency(emergency),true);
  assert.equal(emergency.temperature,90);
