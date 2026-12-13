@@ -7,6 +7,7 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        ConnectionMonitorTests.Run().GetAwaiter().GetResult();
         Check(!BatterySwapping.App.Services.NavigationPolicy.For("Admin").Kiosk,"admin does not use customer kiosk");
         Check(!BatterySwapping.App.Services.NavigationPolicy.For("KyThuatVien").WalletAdministration,"technician cannot manage wallets");
         Check(BatterySwapping.App.Services.NavigationPolicy.For("KhachHang").Kiosk,"customer has kiosk");
@@ -35,6 +36,7 @@ internal static class Program
         if(args.Contains("--simulator")){app=new BatterySwapping.Simulator.App();}
         else {var desktop=new BatterySwapping.App.App();desktop.InitializeComponent();app=desktop;}
         var login=new LoginWindow();
+        ConnectionMonitorTests.RunWindow();
         new BatterySwapping.App.Views.Dialogs.SafetyInspectionDialog("Kiểm tra biên bản");
         new BatterySwapping.App.Views.Dialogs.CreateCustomerDialog();
         Check(true,"customer creation and handover dialog loads");

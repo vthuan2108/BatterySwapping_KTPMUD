@@ -12,6 +12,30 @@ namespace BatterySwapping.App
     public partial class MainWindow : Window
     {
         private void ReportConnectionError(string message){lblSystemStatus.Text="MẤT KẾT NỐI BACKEND: "+message;}
+        private readonly ConnectionMonitorService _connectionMonitor;
+        private readonly System.Windows.Threading.DispatcherTimer _connectionTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+        private Views.Dialogs.ConnectionLostWindow? _connectionPopup;
+        private string _onlineStatus = "Trực tuyến";
+        private bool _connectionClosed;
+
+        private void ConnectionChanged(ConnectionStatus status)
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_connectionClosed) return;
+                if (status.Code == "online")
+                {
+                    lblSystemStatus.Text = _onlineStatus;
+                    _connectionPopup?.Close();
+                    return;
+                }
+                lblSystemStatus.Text = status.Title.ToUpperInvariant();
+                if (_connectionPopup != null) { _connectionPopup.Update(status); return; }
+                _connectionPopup = new Views.Dialogs.ConnectionLostWindow(status, _connectionMonitor.CheckAsync) { Owner = this };
+                _connectionPopup.Closed += (_, _) => _connectionPopup = null;
+                _connectionPopup.Show();
+            });
+        }
         private System.Windows.Controls.TabControl? _transactionTabs;
         private readonly OverviewView _overviewView;
         private readonly SwapSessionsView _sessionsView;
@@ -23,8 +47,9 @@ namespace BatterySwapping.App
         private readonly TransactionHistoryView _transactionView;
         private readonly SafetyAlertsView _alertsView;
 
-        public MainWindow(bool openInKioskMode = false)
+        public MainWindow(bool openInKioskMode = false, ConnectionMonitorService? connectionMonitor = null)
         {
+            _connectionMonitor = connectionMonitor ?? new ConnectionMonitorService();
             InitializeComponent();
             BssApi.ConnectionError += ReportConnectionError;
             Closed += (_,_)=>BssApi.ConnectionError -= ReportConnectionError;
@@ -87,6 +112,11 @@ namespace BatterySwapping.App
 
             Loaded += (s, e) =>
             {
+                _onlineStatus = lblSystemStatus?.Text ?? "Trực tuyến";
+                _connectionMonitor.StatusChanged += ConnectionChanged;
+                _connectionTimer.Tick += async (_, _) => await _connectionMonitor.CheckAsync();
+                _connectionTimer.Start();
+                _ = _connectionMonitor.CheckAsync();
                 if (openInKioskMode)
                 {
                     mainContentArea.Content = policy.Kiosk ? _walletView : new KioskWelcomeView();
@@ -99,6 +129,10 @@ namespace BatterySwapping.App
 
             Closing += (s, e) =>
             {
+                _connectionClosed = true;
+                _connectionTimer.Stop();
+                _connectionMonitor.StatusChanged -= ConnectionChanged;
+                _connectionMonitor.Dispose();
                 _safetyMonitorService.OnEmergencyAlertTriggered -= SafetyMonitorService_OnEmergencyAlertTriggered;
                 _safetyMonitorService.StopMonitoring();
             };
