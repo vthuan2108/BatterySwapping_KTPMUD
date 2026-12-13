@@ -71,7 +71,7 @@
 
                         <Button x:Name="btnNavBatteries" Content="🔋  Danh mục pin lưu thông" 
                                 Style="{StaticResource MenuNavButtonStyle}" Click="BtnNavBatteries_Click"/>
-                        <Button x:Name="btnNavBusiness" Content="📁  Kho pin, giá phí &amp; thanh toán"
+                        <Button x:Name="btnNavBusiness" Content="💳  Thanh toán &amp; đối soát"
                                 Style="{StaticResource MenuNavButtonStyle}" Click="BtnNavBusiness_Click"/>
                         <Button x:Name="btnNavCustomers" Content="👥  Khách hàng &amp; Ví tiền" 
                                 Style="{StaticResource MenuNavButtonStyle}" Click="BtnNavCustomers_Click"/>

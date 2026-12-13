@@ -209,7 +209,7 @@ namespace BatterySwapping.App
             mainContentArea.Content = _batteryView;
         }
 
-        private void BtnNavBusiness_Click(object sender,RoutedEventArgs e){if(AuthService.CurrentUser?.VaiTro=="Admin")mainContentArea.Content=new BusinessOperationsView();}
+        private void BtnNavBusiness_Click(object sender,RoutedEventArgs e){if(AuthService.CurrentUser?.VaiTro=="Admin")mainContentArea.Content=new PaymentsView();}
         private void BtnNavCustomers_Click(object sender, RoutedEventArgs e)
         {
             if (AuthService.CurrentUser?.VaiTro != "Admin") return;

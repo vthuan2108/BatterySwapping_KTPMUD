@@ -14,7 +14,6 @@ namespace BatterySwapping.App.Views.Admin
         public TransactionHistoryView()
         {
             InitializeComponent();
-            topupsTab.Visibility=AuthService.CurrentUser?.VaiTro=="Admin"?Visibility.Visible:Visibility.Collapsed;
             _reportService = new ReportService();
             Loaded += (s, e) => LoadData();
         }
@@ -26,12 +25,10 @@ namespace BatterySwapping.App.Views.Admin
                 Dispatcher.Invoke(LoadData);
                 return;
             }
-            if (dgSwapHistory == null || dgPaymentHistory == null) return;
+            if (dgSwapHistory == null) return;
             try
             {
                 dgSwapHistory.ItemsSource = await _reportService.GetSwapHistory();
-                if(AuthService.CurrentUser?.VaiTro=="Admin")dgPaymentHistory.ItemsSource = await _reportService.GetTopUpHistory();
-                else dgPaymentHistory.Visibility=Visibility.Collapsed;
             }
             catch (Exception ex)
             {

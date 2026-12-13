@@ -3,6 +3,25 @@ using BatterySwapping.Contracts;
 
 internal static class PaymentHistoryTests
 {
+    public static void RunView()
+    {
+        var view=new BatterySwapping.App.Views.Admin.PaymentsView();
+        var grid=(System.Windows.Controls.DataGrid)view.FindName("payments");
+        var success=(System.Windows.Controls.Button)view.FindName("confirmSuccess");
+        var failure=(System.Windows.Controls.Button)view.FindName("confirmFailure");
+        var cancel=(System.Windows.Controls.Button)view.FindName("cancelPayment");
+        var pending=new PaymentHistoryRow("pending",1,"An","Topup",50000,"Pending","CongGiaLap",DateTimeOffset.UtcNow,RequestId:"pending");
+        var failed=pending with {Status="Failed"};
+        var charged=pending with {Kind="Swap",Status="Succeeded",SessionState="NeedsAssistance"};
+        grid.ItemsSource=new[]{pending,failed,charged};
+        grid.SelectedItem=pending;
+        Check(success.IsEnabled&&failure.IsEnabled&&cancel.IsEnabled,"Admin can reconcile a pending topup from payment history");
+        grid.SelectedItem=failed;
+        Check(!success.IsEnabled&&!failure.IsEnabled&&!cancel.IsEnabled,"failed payment cannot be overwritten by UI actions");
+        grid.SelectedItem=charged;
+        Check(!success.IsEnabled&&!failure.IsEnabled&&!cancel.IsEnabled,"charged support session cannot be settled a second time");
+    }
+
     public static void Run()
     {
         var now=DateTimeOffset.UtcNow;

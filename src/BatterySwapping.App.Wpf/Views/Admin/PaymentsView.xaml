@@ -1,0 +1,47 @@
+<UserControl x:Class="BatterySwapping.App.Views.Admin.PaymentsView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Grid Margin="26">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid Margin="0,0,0,18">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel><TextBlock Text="THANH TOÁN VÀ ĐỐI SOÁT" FontSize="24" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+    <TextBlock Text="Lịch sử nạp ví, thu phí đổi pin và yêu cầu cần kiểm tra kết quả" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,16,0" TextWrapping="Wrap"/></StackPanel>
+   <Button x:Name="refresh" Grid.Column="1" Content="↻ Làm mới" Style="{StaticResource PrimaryButtonStyle}" Click="RefreshClick" VerticalAlignment="Top"/>
+  </Grid>
+  <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+   <StackPanel Margin="0,0,10,8"><TextBlock Text="Tìm giao dịch / khách hàng" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+    <TextBox x:Name="search" Width="250" MinHeight="36" Style="{StaticResource ModernTextBoxStyle}" AutomationProperties.Name="Tìm giao dịch hoặc khách hàng" ToolTip="Tìm mã giao dịch, mã hoặc tên khách hàng, mã trạm" TextChanged="FilterChanged"/></StackPanel>
+   <ComboBox x:Name="kind" Width="165" MinHeight="36" Margin="0,0,10,8" SelectedIndex="0" SelectionChanged="FilterChanged">
+    <ComboBoxItem Content="Mọi thanh toán" Tag="All"/><ComboBoxItem Content="Nạp ví" Tag="Topup"/><ComboBoxItem Content="Thu phí đổi pin" Tag="Swap"/>
+   </ComboBox>
+   <ComboBox x:Name="result" Width="165" MinHeight="36" Margin="0,0,10,8" SelectedIndex="0" SelectionChanged="FilterChanged">
+    <ComboBoxItem Content="Mọi kết quả" Tag="All"/><ComboBoxItem Content="Thành công" Tag="Succeeded"/><ComboBoxItem Content="Chờ đối soát" Tag="Pending"/><ComboBoxItem Content="Thất bại" Tag="Failed"/><ComboBoxItem Content="Đã hủy" Tag="Cancelled"/><ComboBoxItem Content="Chưa rõ kết quả" Tag="Unknown"/>
+   </ComboBox>
+   <CheckBox x:Name="attention" Content="Chỉ cần đối soát" VerticalAlignment="Center" Margin="0,0,0,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
+  </WrapPanel>
+  <TextBlock x:Name="summary" Grid.Row="2" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
+  <DataGrid x:Name="payments" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionUnit="FullRow" CanUserAddRows="False" CanUserDeleteRows="False" GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowHeight="38" MinHeight="160" Background="White" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" SelectionChanged="PaymentSelected">
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="THỜI GIAN" Binding="{Binding CreatedText}" SortMemberPath="CreatedAt" Width="150"/>
+    <DataGridTextColumn Header="MÃ GIAO DỊCH" Binding="{Binding Id}" Width="175"/>
+    <DataGridTextColumn Header="KHÁCH HÀNG" Binding="{Binding CustomerDisplay}" Width="210"/>
+    <DataGridTextColumn Header="NGHIỆP VỤ" Binding="{Binding KindText}" Width="140"/>
+    <DataGridTextColumn Header="SỐ TIỀN" Binding="{Binding AmountText}" SortMemberPath="Amount" Width="120"/>
+    <DataGridTextColumn Header="KẾT QUẢ" Binding="{Binding StatusText}" Width="145"/>
+    <DataGridTextColumn Header="PHƯƠNG THỨC" Binding="{Binding MethodText}" Width="160"/>
+   </DataGrid.Columns>
+  </DataGrid>
+  <Border Grid.Row="4" Margin="0,14,0,0" Padding="16" Background="White" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12">
+   <StackPanel>
+    <ScrollViewer MaxHeight="145" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="detail" Text="Chọn một giao dịch để xem kết quả và hướng xử lý." TextWrapping="Wrap" LineHeight="22"/></ScrollViewer>
+    <WrapPanel Margin="0,12,0,0">
+     <Button x:Name="confirmSuccess" Content="Xác nhận nạp thành công" IsEnabled="False" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,6" Click="SuccessClick"/>
+     <Button x:Name="confirmFailure" Content="Chốt nạp thất bại" IsEnabled="False" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,6" Click="FailureClick"/>
+     <Button x:Name="cancelPayment" Content="Hủy yêu cầu nạp" IsEnabled="False" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,0,6" Click="CancelClick"/>
+    </WrapPanel>
+   </StackPanel>
+  </Border>
+  <TextBlock x:Name="status" Grid.Row="5" Margin="0,10,0,0" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+ </Grid>
+</UserControl>

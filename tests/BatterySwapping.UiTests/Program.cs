@@ -77,7 +77,8 @@ internal static class Program
         kioskBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         var content = (System.Windows.Controls.ContentControl)adminWin.FindName("mainContentArea");
         Check(content.Content is not BatterySwapping.App.Views.Kiosk.SwapWorkflowView, "Admin cannot enter customer swap workflow");
-        Check(new BatterySwapping.App.Views.Admin.BusinessOperationsView().Content!=null,"admin business workspace loads");
+        Check(new BatterySwapping.App.Views.Admin.PaymentsView().FindName("payments")!=null,"payment history and reconciliation workspace loads");
+        PaymentHistoryTests.RunView();
         Check(new BatterySwapping.App.Views.Kiosk.SwapWorkflowView().Content!=null,"device-confirmed swap workspace loads");
         adminWin.Close();
 
