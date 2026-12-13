@@ -213,6 +213,16 @@ Dừng phiên demo trước khi chạy tích hợp. Script sử dụng database 
 
 ## 9. Lỗi thường gặp
 
+### Chừa ngăn nhận pin trả khi tủ demo đã đầy
+
+Mỗi tủ 8 ngăn cần giữ **ít nhất một ngăn trống** để nhận pin cũ trước khi cấp pin mới. Nếu đã lắp đầy cả hai tủ demo, chạy riêng script sau trên database demo hiện có, không chạy lại seed:
+
+```powershell
+sqlcmd -S .\SQLEXPRESS -d BatterySwappingDB -E -C -b -I -f 65001 -i Database/demo/ReserveReturnSlot.sql
+```
+
+Script đưa pin ở ngăn 8 của tủ đầy về kho, giữ nguyên tài sản và số đo, không thay đổi tủ đã có ngăn trống. Nếu có phiên/lệnh đang chạy, giữ chỗ, bảo trì, pin còn nóng hoặc thuộc khách, toàn bộ thao tác bị hủy. Web3D tự đọc lại vị trí từ backend. Kiểm thử riêng: `pwsh -File scripts/Test-DemoCabinetCapacity.ps1` (chỉ ghi database `BssCabinetCapacityTests_20261213`).
+
 Admin dùng **Thanh toán và đối soát** để xem chung lịch sử nạp ví và thu phí đổi pin, lọc giao dịch cần kiểm tra và chốt kết quả yêu cầu nạp còn chờ. Giao dịch thành công, thất bại hoặc hủy không được đổi kết quả. Phí đã thu của phiên cần hỗ trợ được xử lý tại **Phiên đổi pin và hỗ trợ**, không cộng/trừ lại ví tại màn hình thanh toán. Kho, bàn giao và giá phí không còn nằm trong màn hình này.
 
 | Hiện tượng | Kiểm tra |
