@@ -11,14 +11,14 @@
   </Grid>
   <WrapPanel Grid.Row="1" Margin="0,0,0,10">
    <StackPanel Margin="0,0,10,8"><TextBlock Text="Tìm giao dịch / khách hàng" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-    <TextBox x:Name="search" Width="250" MinHeight="36" Style="{StaticResource ModernTextBoxStyle}" AutomationProperties.Name="Tìm giao dịch hoặc khách hàng" ToolTip="Tìm mã giao dịch, mã hoặc tên khách hàng, mã trạm" TextChanged="FilterChanged"/></StackPanel>
-   <ComboBox x:Name="kind" Width="165" MinHeight="36" Margin="0,0,10,8" SelectedIndex="0" SelectionChanged="FilterChanged">
+    <TextBox x:Name="search" Width="250" Height="36" MinHeight="36" Padding="10,0" VerticalContentAlignment="Center" Style="{StaticResource ModernTextBoxStyle}" AutomationProperties.Name="Tìm giao dịch hoặc khách hàng" ToolTip="Tìm mã giao dịch, mã hoặc tên khách hàng, mã trạm" TextChanged="FilterChanged"/></StackPanel>
+   <ComboBox x:Name="kind" Width="165" Height="36" MinHeight="36" VerticalAlignment="Bottom" VerticalContentAlignment="Center" Margin="0,0,10,8" SelectedIndex="0" SelectionChanged="FilterChanged">
     <ComboBoxItem Content="Mọi thanh toán" Tag="All"/><ComboBoxItem Content="Nạp ví" Tag="Topup"/><ComboBoxItem Content="Thu phí đổi pin" Tag="Swap"/>
    </ComboBox>
-   <ComboBox x:Name="result" Width="165" MinHeight="36" Margin="0,0,10,8" SelectedIndex="0" SelectionChanged="FilterChanged">
+   <ComboBox x:Name="result" Width="165" Height="36" MinHeight="36" VerticalAlignment="Bottom" VerticalContentAlignment="Center" Margin="0,0,10,8" SelectedIndex="0" SelectionChanged="FilterChanged">
     <ComboBoxItem Content="Mọi kết quả" Tag="All"/><ComboBoxItem Content="Thành công" Tag="Succeeded"/><ComboBoxItem Content="Chờ đối soát" Tag="Pending"/><ComboBoxItem Content="Thất bại" Tag="Failed"/><ComboBoxItem Content="Đã hủy" Tag="Cancelled"/><ComboBoxItem Content="Chưa rõ kết quả" Tag="Unknown"/>
    </ComboBox>
-   <CheckBox x:Name="attention" Content="Chỉ cần đối soát" VerticalAlignment="Center" Margin="0,0,0,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
+   <CheckBox x:Name="attention" Content="Chỉ cần đối soát" Height="36" VerticalAlignment="Bottom" VerticalContentAlignment="Center" Margin="0,0,0,8" Checked="FilterChanged" Unchecked="FilterChanged"/>
   </WrapPanel>
   <TextBlock x:Name="summary" Grid.Row="2" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap"/>
   <DataGrid x:Name="payments" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionUnit="FullRow" CanUserAddRows="False" CanUserDeleteRows="False" GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowHeight="38" MinHeight="160" Background="White" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" SelectionChanged="PaymentSelected">
