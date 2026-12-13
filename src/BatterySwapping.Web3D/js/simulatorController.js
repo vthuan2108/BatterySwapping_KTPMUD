@@ -826,7 +826,7 @@ const SimulatorController = (() => {
       overheatBtn.disabled = st.resetting || !st.leased || !s.hasBattery || overheatLocked;
       overheatBtn.textContent = overheatLocked
         ? (s.permanentLock ? "⛔ Đã khóa vĩnh viễn" : BmsModel.hardFault(s) ? "🔒 Quá nhiệt / Chờ Admin" : "🔒 Đang cách ly 5 phút")
-        : "⚠️ Lỗi quá nhiệt 65°C";
+        : "⚠️ Mô phỏng quá nhiệt 65°C";
     }
     const coolBtn = $("cool");
     if (coolBtn) {
