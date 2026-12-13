@@ -8,6 +8,7 @@ internal static class Program
     static void Main(string[] args)
     {
         ConnectionMonitorTests.Run().GetAwaiter().GetResult();
+        PaymentHistoryTests.Run();
         Check(!BatterySwapping.App.Services.NavigationPolicy.For("Admin").Kiosk,"admin does not use customer kiosk");
         Check(!BatterySwapping.App.Services.NavigationPolicy.For("KyThuatVien").WalletAdministration,"technician cannot manage wallets");
         Check(BatterySwapping.App.Services.NavigationPolicy.For("KhachHang").Kiosk,"customer has kiosk");
