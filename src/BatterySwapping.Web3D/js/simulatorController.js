@@ -46,6 +46,7 @@ const SimulatorController = (() => {
   let simSeconds = 0;
   let scale = 1;
   let updating = false;
+  let connectionMonitoringAt = Infinity;
   let currentFee = null;
   let isKioskMode = false;
   let activeAuthTab = "qr";
@@ -1355,6 +1356,24 @@ const SimulatorController = (() => {
     }
   }
 
+  function notifyConnectionState() {
+    if (typeof ConnectionNotice === "undefined") return;
+    if (!backend) {
+      ConnectionNotice.report("backend", "Không kết nối được backend. Kiểm tra server đang chạy, chỉ giữ một tab mô phỏng và tải lại trang.");
+      return;
+    }
+    if (Date.now() < connectionMonitoringAt) return;
+    if (!STATION_IDS.every(id => stationData[id].leased)) {
+      ConnectionNotice.report("lease", "Tab này không có quyền điều khiển một hoặc nhiều trạm. Có thể một tab mô phỏng khác đang hoạt động. Đóng các tab khác rồi tải lại trang này.");
+    } else if (!MqttSync.connected()) {
+      ConnectionNotice.report("mqtt", "Mất kết nối MQTT với thiết bị mô phỏng. Kiểm tra broker cục bộ. Nếu chưa kết nối lại, chỉ giữ một tab và tải lại trang.");
+    } else if (STATION_IDS.some(id => !stationData[id].snapshot?.status?.online)) {
+      ConnectionNotice.report("device", "Backend chưa nhận được dữ liệu từ tủ mô phỏng. Chỉ mở một tab Web3D; nếu trạng thái này kéo dài, tải lại trang để đồng bộ kết nối.");
+    } else {
+      ConnectionNotice.report(null);
+    }
+  }
+
   async function refresh() {
     if (updating) return;
     updating = true;
@@ -1425,6 +1444,7 @@ const SimulatorController = (() => {
       render();
     } finally {
       updating = false;
+      notifyConnectionState();
     }
   }
 
@@ -1432,6 +1452,7 @@ const SimulatorController = (() => {
     try {
       const leases = await MqttSync.connect(STATION_IDS, handleCommand, (ok, text) => {
         updateConnectionBadge(ok ? "● TELEMETRY ONLINE (2 TRẠM)" : "● " + text.toUpperCase(), ok);
+        notifyConnectionState();
       });
       for (const id of STATION_IDS) {
         stationData[id].leased = !!leases[id]?.leaseId;
@@ -2121,6 +2142,7 @@ const SimulatorController = (() => {
 
     await refresh();
     await acquire();
+    connectionMonitoringAt = Date.now() + 5000;
     for (const id of STATION_IDS) await initializeSimulation(id);
 
     // Use an unthrottled Web Worker timer so tick() and refresh() continue running

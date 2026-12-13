@@ -74,6 +74,8 @@ try {
  if($LASTEXITCODE -ne 0){throw 'Device regression failed.'}
  node tests/BatterySwapping.Web3D.Tests/mqtt.test.js
  if($LASTEXITCODE -ne 0){throw 'MQTT client regression failed.'}
+ node tests/BatterySwapping.Web3D.Tests/connection.test.js
+ if($LASTEXITCODE -ne 0){throw 'Connection notification regression failed.'}
 } finally {
  if(Test-Path $pidFile){$entries=@(Get-Content $pidFile -Raw | ConvertFrom-Json)}
  foreach($entry in $entries){$p=Get-Process -Id $entry.Id -ErrorAction SilentlyContinue;if($p -and $p.Path -eq $entry.Path -and [Math]::Abs(($p.StartTime.ToUniversalTime()-([datetime]$entry.Start).ToUniversalTime()).TotalSeconds)-lt 1){Stop-Process -Id $p.Id}}

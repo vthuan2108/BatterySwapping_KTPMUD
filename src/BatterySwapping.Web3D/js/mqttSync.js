@@ -54,7 +54,7 @@ const MqttSync = (() => {
         if (typeof localStorage !== "undefined") localStorage.setItem("bss-lease:" + st, JSON.stringify(l));
       } catch (err) {
         const savedLease = typeof localStorage !== "undefined" && JSON.parse(localStorage.getItem("bss-lease:" + st) || "null");
-        if (savedLease) {
+        if (savedLease && err.status !== 409) {
           leases[st] = savedLease;
         } else {
           console.warn(`Could not lease ${st}:`, err.message);

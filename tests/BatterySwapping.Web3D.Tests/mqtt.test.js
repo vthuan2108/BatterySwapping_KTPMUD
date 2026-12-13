@@ -18,5 +18,13 @@ vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/mqttSync.js','utf8
   context.sync.applyLease('TRAM-BK01','reset-lease');
   context.sync.publish('TRAM-BK01','telemetry',[]);
   assert.equal(published[0].leaseId,'reset-lease','all subsequent telemetry uses rotated reset lease');
+  const blockedLocal=new Map([['bss-device-client','other-client'],['bss-lease:TRAM-BK01',JSON.stringify({leaseId:'stale-lease'})]]);
+  const blocked={Date,AbortSignal,crypto:context.crypto,localStorage:storage(blockedLocal),sessionStorage:storage(new Map()),console:{warn(){}},mqtt:context.mqtt,
+    fetch:async url=>url.endsWith('config')?{ok:true,json:async()=>({brokerUrl:'ws://test'})}:{ok:false,status:409,json:async()=>({error:'Station already controlled'})}};
+  vm.createContext(blocked);
+  vm.runInContext(fs.readFileSync('src/BatterySwapping.Web3D/js/mqttSync.js','utf8')+'\nglobalThis.sync=MqttSync;',blocked);
+  await blocked.sync.connect(['TRAM-BK01'],()=>{},()=>{});
+  assert.equal(blocked.sync.isLeased('TRAM-BK01'),false,'lease conflict never reuses an obsolete cached lease');
+  assert.equal(blocked.sync.publish('TRAM-BK01','telemetry',[]),false,'blocked simulator cannot publish device data');
   console.log('PASS persisted MQTT client, pending reset lease recovery and adopted reset lease');
 })().catch(error=>{console.error(error);process.exitCode=1;});

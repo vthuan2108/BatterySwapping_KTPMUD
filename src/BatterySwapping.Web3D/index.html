@@ -30,7 +30,10 @@
         </select>
         <span id="sim-time" class="sim-time-text">⏱️ 00:00</span>
       </div>
-      <div id="connection" class="status-pill" role="status" aria-live="polite">● Đang kết nối…</div>
+      <div>
+        <div id="connection" class="status-pill" role="status" aria-live="polite">● Đang kết nối…</div>
+        <div class="connection-tab-hint">Chỉ mở 1 tab mô phỏng • Mất kết nối: tải lại trang</div>
+      </div>
     </div>
   </header>
 
@@ -501,6 +504,17 @@
     </aside>
   </main>
 
+  <dialog id="connection-dialog" class="connection-dialog" aria-labelledby="connection-title" aria-describedby="connection-detail">
+    <div class="connection-dialog-icon" aria-hidden="true">⚠</div>
+    <h2 id="connection-title">Mất kết nối hệ thống</h2>
+    <p id="connection-detail"></p>
+    <p class="connection-dialog-hint">Chỉ mở một tab Web3D. Nếu kết nối chưa phục hồi, đóng các tab mô phỏng khác rồi tải lại trang. Phiên đổi pin vẫn được lưu tại backend.</p>
+    <div class="connection-dialog-actions">
+      <button id="connection-dismiss" type="button">Để sau</button>
+      <button id="connection-reload" type="button" class="btn-success">↻ Tải lại trang</button>
+    </div>
+  </dialog>
+  <script src="js/connectionNotice.js?v=20261213_connection"></script>
   <script src="js/three.min.js?v=20261202_thermal_v2"></script>
   <script src="js/OrbitControls.js?v=20261202_thermal_v2"></script>
   <script src="js/tween.umd.js?v=20261202_thermal_v2"></script>
@@ -512,7 +526,7 @@
   <script src="js/sceneView.js?v=20261202_thermal_v2"></script>
   <script src="js/simulatorController.js?v=20261202_thermal_v2"></script>
   <script>
-    window.addEventListener('DOMContentLoaded', () => SimulatorController.init());
+    window.addEventListener('DOMContentLoaded', () => ConnectionNotice.init(() => SimulatorController.init()));
   </script>
 </body>
 </html>
