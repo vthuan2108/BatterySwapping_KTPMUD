@@ -213,11 +213,15 @@ Dừng phiên demo trước khi chạy tích hợp. Script sử dụng database 
 
 ## 9. Lỗi thường gặp
 
+Admin dùng **Thanh toán và đối soát** để xem chung lịch sử nạp ví và thu phí đổi pin, lọc giao dịch cần kiểm tra và chốt kết quả yêu cầu nạp còn chờ. Giao dịch thành công, thất bại hoặc hủy không được đổi kết quả. Phí đã thu của phiên cần hỗ trợ được xử lý tại **Phiên đổi pin và hỗ trợ**, không cộng/trừ lại ví tại màn hình thanh toán. Kho, bàn giao và giá phí không còn nằm trong màn hình này.
+
 | Hiện tượng | Kiểm tra |
 | --- | --- |
 | Đăng nhập báo `connection refused (127.0.0.1:5080)` | Backend chưa chạy hoặc đã thoát; kiểm tra `/health` và log server. |
 | Server không kết nối SQL | Dịch vụ SQL, instance, database và quyền trong `.runtime/server.json`. |
 | MQTT offline | Broker, tài khoản/ACL, hai cổng 18883 và 19001; xem log broker. |
+| Popup mất kết nối trên WPF/Web3D | WPF tự kiểm tra backend, MQTT và trạng thái trạm mỗi 2 giây. Popup tự đóng khi phục hồi, không hiện lặp liên tục trong cùng một đợt lỗi. |
+| Web3D báo chỉ mở một tab | Đóng các tab mô phỏng khác, giữ một tab rồi bấm **Tải lại trang**. Tab thứ hai trong cùng trình duyệt bị chặn trước khi kết nối thiết bị. Không tự phát lại thao tác đổi pin khi tải lại. |
 | Không có pin để cấp | Trạng thái kết nối simulator, BMS, khóa bảo trì và tài nguyên đang được phiên khác giữ chỗ. |
 | Launcher báo đã có phiên quản lý | Chạy `Stop-BSS.bat` trước khi khởi động lại. |
 
