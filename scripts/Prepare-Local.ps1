@@ -2,10 +2,26 @@ param([string]$Database='BatterySwappingDB',[string]$SqlServer='.\SQLEXPRESS')
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path $PSScriptRoot -Parent
 $runtime=Join-Path $projectRoot '.runtime'
+if(!(Get-Command dotnet -ErrorAction SilentlyContinue)){throw 'Install .NET SDK before setup.'}
+& (Join-Path $PSScriptRoot 'Initialize-Database.ps1') -SqlServer $SqlServer -Database $Database
 New-Item -ItemType Directory -Force $runtime | Out-Null
 $broker=Join-Path $projectRoot '.tools/mosquitto'
-if (!(Test-Path (Join-Path $broker 'mosquitto.exe'))) { throw 'Cai Mosquitto Windows vao .tools/mosquitto truoc. Xem docs/LOCAL-DEMO.md.' }
-function New-Secret { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) }
+if(!(Test-Path (Join-Path $broker 'mosquitto.exe')) -or !(Test-Path (Join-Path $broker 'mosquitto_passwd.exe'))){
+ $installed=@()
+ $command=Get-Command mosquitto -ErrorAction SilentlyContinue
+ if($command){$installed+=Split-Path $command.Source -Parent}
+ if($env:ProgramFiles){$installed+=Join-Path $env:ProgramFiles 'mosquitto'}
+ if(${env:ProgramFiles(x86)}){$installed+=Join-Path ${env:ProgramFiles(x86)} 'mosquitto'}
+ foreach($location in $installed){
+  if((Test-Path (Join-Path $location 'mosquitto.exe')) -and (Test-Path (Join-Path $location 'mosquitto_passwd.exe'))){
+   New-Item -ItemType Directory -Force $broker | Out-Null
+   Get-ChildItem -LiteralPath $location -File | Where-Object {$_.Extension -in @('.exe','.dll')} | Copy-Item -Destination $broker -Force
+   break
+  }
+ }
+}
+if (!(Test-Path (Join-Path $broker 'mosquitto.exe')) -or !(Test-Path (Join-Path $broker 'mosquitto_passwd.exe'))) { throw 'Cai Mosquitto Windows hoac dat ban portable vao .tools/mosquitto. Xem docs/LOCAL-DEMO.md.' }
+function New-Secret { $bytes=New-Object byte[] 24; $random=[Security.Cryptography.RandomNumberGenerator]::Create(); try{$random.GetBytes($bytes)}finally{$random.Dispose()}; return -join ($bytes | ForEach-Object {$_.ToString('x2')}) }
 $configFile=Join-Path $runtime 'server.json'
 if(Test-Path $configFile){$config=Get-Content $configFile -Raw | ConvertFrom-Json; $backendSecret=$config.Broker.Password; $simulatorSecret=$config.Broker.SimulatorPassword}
 else {$backendSecret=New-Secret;$simulatorSecret=New-Secret}
@@ -13,6 +29,7 @@ $passwordFile=Join-Path $runtime 'passwords'
 & (Join-Path $broker 'mosquitto_passwd.exe') -c -b $passwordFile backend $backendSecret
 if($LASTEXITCODE -ne 0){throw 'Khong tao duoc tai khoan broker.'}
 & (Join-Path $broker 'mosquitto_passwd.exe') -b $passwordFile simulator $simulatorSecret
+if($LASTEXITCODE -ne 0){throw 'Khong tao duoc tai khoan simulator.'}
 @'
 user backend
 topic read bss/station/+/telemetry
