@@ -59,6 +59,7 @@ BatterySwappingSystem/
 ├── BatterySwappingSystem.sln         # Toàn bộ project
 ├── BatterySwappingSystem.Windows.slnf
 ├── BatterySwappingSystem.slnLaunch   # Profile chạy Server + WPF trong VS
+├── Setup-BSS.bat                    # Tạo database/user mẫu, cấu hình và build
 ├── Start-BSS.bat
 ├── Stop-BSS.bat
 └── README.md
@@ -76,9 +77,9 @@ Dọn bản build kiểm thử, cache IDE và file tạm bằng `pwsh -File scri
 | Windows + .NET Desktop Runtime 8 | Chạy WPF; runtime thường đi kèm bộ cài SDK trên Windows. |
 | Visual Studio 2022 hỗ trợ .NET 8 | Tùy chọn khi phát triển Windows; cài workload .NET Desktop và ASP.NET. |
 | SQL Server đang chạy | Lưu dữ liệu nghiệp vụ; cấu hình Windows mặc định là `.\SQLEXPRESS`. |
-| SSMS hoặc công cụ chạy SQL Server script | Khởi tạo database demo lần đầu. |
+| `sqlcmd` trên PATH | Bộ setup tự khởi tạo database và nạp dữ liệu demo. SSMS chỉ cần nếu muốn xem dữ liệu thủ công. |
 | Mosquitto có hỗ trợ WebSocket | Broker cho backend và Web3D. |
-| PowerShell 7 (`pwsh`) | Chạy bộ script chuẩn bị và launcher Windows. |
+| PowerShell 7 (`pwsh`, khuyến nghị) hoặc Windows PowerShell | Chạy bộ script chuẩn bị và launcher Windows. |
 | Trình duyệt hỗ trợ WebGL | Chạy Web3D. |
 | Node.js | Chỉ cần khi chạy kiểm thử BMS JavaScript. |
 
@@ -95,33 +96,37 @@ git clone https://github.com/vthuan2108/BatterySwapping_KTPMUD.git
 cd BatterySwapping_KTPMUD
 ```
 
-### Bước 2 — Chuẩn bị SQL Server
+### Bước 2 — Setup một lần, có sẵn dữ liệu và tài khoản mẫu
 
-**Nếu cài mới với database demo trống**, mở công cụ SQL và chạy lần lượt:
-
-1. `Database/01_CreateDatabaseAndTables.sql`
-2. `Database/02_TriggersAndProcedures.sql`
-3. `Database/03_SampleSeedData.sql`
-4. `Database/04_CreateViews.sql`
-5. `Database/05_StoredProcedures.sql`
-
-Script `01` có thao tác xóa bảng và script `03` nạp dữ liệu mẫu: **không chạy lại chúng trên database đang sử dụng**. Nếu đã có `BatterySwappingDB`, giữ nguyên dữ liệu. Backend tự áp dụng lần lượt các migration tăng dần `06_Runtime.sql`, `07_Business.sql`, `08_Maintenance.sql`, `09_Cooldowns.sql`, `10_AutoThermal.sql` khi khởi động.
-
-### Bước 3 — Chuẩn bị broker và build
-
-Đặt bộ Mosquitto Windows vào `.tools/mosquitto/`, gồm ít nhất `mosquitto.exe`, `mosquitto_passwd.exe` và các DLL đi kèm. Sau đó chạy:
+Sau khi máy có .NET SDK, SQL Server, `sqlcmd` và Mosquitto, chạy:
 
 ```powershell
-pwsh -File scripts/Prepare-Local.ps1
+.\Setup-BSS.bat
 ```
 
-Nếu SQL Server dùng instance khác:
+Setup tự tạo database mới, chạy schema/procedure/view và migration `01`–`14`, nạp dữ liệu mẫu rồi build Release. Dữ liệu demo mới gồm **6 tài khoản, 4 khách đã có pin, 2 tủ mỗi tủ 7 pin và 1 ngăn trống, 2 pin trong kho, ví và lịch sử mẫu**. Khách `driver03` giữ mức ví thấp để thử từ chối thiếu tiền.
+
+Nếu database BSS đã có dữ liệu, setup **giữ nguyên tài khoản, số dư, pin và lịch sử**, không chạy lại seed. Database có cấu trúc lạ hoặc thiếu dở sẽ bị từ chối thay vì bị xóa. Các script `01` và `03` có thao tác xóa dữ liệu nên không chạy chúng thủ công trên database đang sử dụng.
+
+Nếu SQL Server dùng instance khác, hoặc muốn database demo riêng:
 
 ```powershell
-pwsh -File scripts/Prepare-Local.ps1 -SqlServer 'TENMAY\INSTANCE' -Database 'BatterySwappingDB'
+.\Setup-BSS.bat -SqlServer 'TENMAY\INSTANCE' -Database 'BssTeacherDemo'
 ```
 
-Script tạo `.runtime/server.json`, tài khoản broker, ACL và cấu hình Mosquitto; sau đó restore/build Release. Cấu hình SQL mặc định dùng Windows Authentication. Script không tạo các bảng nghiệp vụ ban đầu, nên cần hoàn thành bước 2 trước khi chạy server.
+Setup tự lấy các file thực thi/DLL từ Mosquitto đã cài trong Program Files hoặc trên PATH. Nếu dùng bản portable, đặt `mosquitto.exe`, `mosquitto_passwd.exe` và các DLL vào `.tools/mosquitto/`. Cấu hình SQL mặc định dùng Windows Authentication. Lần đầu cần Internet cho NuGet; sau khi chuẩn bị, demo chạy cục bộ.
+
+### Bước 3 — Đăng nhập demo
+
+Mật khẩu mẫu của tất cả tài khoản: **`123456`**.
+
+| Tài khoản | Vai trò |
+| --- | --- |
+| `admin` | Quản trị |
+| `tech01` | Kỹ thuật viên |
+| `driver01`–`driver04` | Khách hàng có hồ sơ, ví, pin và mã QR/RFID mẫu |
+
+Chỉ kiểm tra phần database: `pwsh -File scripts/Initialize-Database.ps1`. Kiểm thử tạo mới và chạy lặp trên database riêng: `pwsh -File scripts/Test-Setup.ps1`; thêm `-VerifyApi` để kiểm tra đăng nhập và QR bằng server Release thật. Không cần sao chép file MDF/LDF của máy phát triển.
 
 ### Bước 4 — Khởi động
 

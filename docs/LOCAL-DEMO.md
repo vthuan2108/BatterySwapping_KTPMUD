@@ -2,16 +2,18 @@
 
 ## Kiến trúc và phạm vi
 
-WPF giữ bố cục XAML ban đầu. Desktop và công cụ WPF Simulator chỉ gọi HTTP API. ASP.NET Core quản lý nghiệp vụ, SQL và MQTT. Web3D giữ mô hình tủ ban đầu, đóng vai thiết bị mô phỏng: sinh BMS, thực hiện lệnh và phản hồi. Một trạm có một simulator chủ động; cửa sổ thứ hai chỉ xem.
+WPF giữ bố cục XAML ban đầu. Desktop và công cụ WPF Simulator chỉ gọi HTTP API. ASP.NET Core quản lý nghiệp vụ, SQL và MQTT. Web3D giữ mô hình tủ ban đầu, đóng vai thiết bị mô phỏng: sinh BMS, thực hiện lệnh và phản hồi. Chỉ mở một tab mô phỏng; tab thứ hai trong cùng trình duyệt bị chặn trước khi kết nối thiết bị.
 
-Không tích hợp BMS/khóa/RFID thật, SMS, máy in hoặc thanh toán ngân hàng. QR hiện là định danh khách hàng, chỉ được dùng cùng tài khoản khách hàng đã đăng nhập. Ví là ví nội bộ demo.
+Không tích hợp BMS/khóa/RFID thật, SMS, máy in hoặc thanh toán ngân hàng. Kiosk xác thực khách bằng mã QR/RFID mô phỏng đã có trong hồ sơ; các tài khoản demo được cấp sẵn mã. Ví là ví nội bộ demo.
 
 ## Chuẩn bị một lần
 
-- Windows, SQL Server Express với `BatterySwappingDB` hiện có; không chạy lại script `01`/`03` trên dữ liệu đang dùng.
+- Windows, SQL Server đang chạy và `sqlcmd` trên PATH. Không cần database có sẵn: setup tự tạo `BatterySwappingDB` nếu chưa có. Database đã có dữ liệu được giữ nguyên.
 - .NET SDK hỗ trợ target net8.0 và runtime Windows Desktop 8. Server target .NET 8, cho phép roll-forward sang ASP.NET runtime mới đã cài (máy triển khai hiện có ASP.NET 10).
-- Mosquitto Windows từ [trang chính thức](https://mosquitto.org/download/), cài vào `.tools/mosquitto` trong dự án. Bản chuẩn bị trên máy này là 2.1.4; thư mục `.tools` không đưa vào Git.
-- Từ thư mục `BatterySwappingSystem`, chạy `pwsh -File scripts/Prepare-Local.ps1`. Lệnh restore/build cần dependency có sẵn hoặc Internet trong bước chuẩn bị. NuGet audit tắt trong chế độ chuẩn bị offline; đây không phải chứng nhận không có lỗ hổng dependency.
+- Mosquitto Windows từ [trang chính thức](https://mosquitto.org/download/): setup tự lấy executable/DLL từ Program Files hoặc PATH. Có thể đặt bản portable trong `.tools/mosquitto`; thư mục `.tools` không đưa vào Git.
+- Từ thư mục repository, chạy `Setup-BSS.bat` hoặc `pwsh -File scripts/Prepare-Local.ps1`. Setup khởi tạo schema, procedure/view, migration và dữ liệu demo trong một giao dịch trên database mới; restore/build cần dependency đã có hoặc Internet lần đầu. Không chạy riêng script `01`/`03` trên dữ liệu đang dùng.
+
+Database mới có 6 tài khoản, 4 hồ sơ khách đã được cấp pin, 2 tủ 8 ngăn với 7 pin/tủ và 1 ngăn nhận pin trả, 2 pin kho dự phòng, ví và lịch sử mẫu. `driver03` có ví 10.000 đ để thử từ chối thiếu tiền. Muốn dùng database riêng: `Setup-BSS.bat -SqlServer '.\SQLEXPRESS' -Database 'BssTeacherDemo'`.
 
 `Prepare-Local` sinh hai mật khẩu broker ngẫu nhiên và cấu hình riêng trong `.runtime` (không đưa vào Git). Không sửa dịch vụ MQTT sẵn có: broker dự án dùng TCP **18883** và WebSocket **19001**, chỉ lắng nghe `127.0.0.1`.
 
@@ -26,7 +28,7 @@ Backend/Web3D: `http://127.0.0.1:5080`. API: `/api-docs`. Health: `/health`. Cá
 
 Nếu chỉ cần backend: `Start-Local.ps1 -NoBrowser -NoDesktop`. Để mở thêm công cụ WPF, chạy executable Release của `BatterySwapping.Simulator`. Công cụ này dùng cùng API và màn hình WPF, không sinh dữ liệu SQL song song.
 
-Tài khoản seed: `admin`, `tech01`, `driver01`, `driver02`, mật khẩu `123456`. Chỉ dùng khi database có dữ liệu demo tương ứng. Login thành công nâng mật khẩu legacy sang PBKDF2 có salt. Không log password/token; phiên đăng nhập bị thu hồi khi logout hoặc server khởi động lại.
+Tài khoản seed: `admin`, `tech01`, `driver01`–`driver04`, mật khẩu `123456`. Setup mới tự tạo các tài khoản này; chạy lại setup không sửa mật khẩu hoặc ví. Login thành công nâng mật khẩu legacy sang PBKDF2 có salt. Không log password/token; phiên đăng nhập bị thu hồi khi logout hoặc server khởi động lại.
 
 ## Kịch bản demo
 
