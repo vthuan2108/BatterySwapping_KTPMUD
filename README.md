@@ -66,6 +66,8 @@ BatterySwappingSystem/
 
 `.runtime/` chứa cấu hình và log cục bộ; `.tools/` chứa Mosquitto. Hai thư mục này cùng `bin/`, `obj/` không được đưa lên Git. `ApiClient` là thư viện, không phải ứng dụng chạy riêng.
 
+Dọn bản build kiểm thử, cache IDE và file tạm bằng `pwsh -File scripts/Clean-Local.ps1` (thêm `-Preview` để xem trước). Script giữ cấu hình SQL/MQTT, bộ Mosquitto, tài liệu và các bản Release của Server/WPF dùng để chạy demo; giữ metadata NuGet trong `obj/` để build từ package đã có. Các ảnh chụp dữ liệu trước sửa được gom vào `.runtime/backups/`. Đóng Visual Studio và dừng kiểm thử trước khi dọn cache build.
+
 ## 4. Requirements
 
 | Yêu cầu | Mục đích |
